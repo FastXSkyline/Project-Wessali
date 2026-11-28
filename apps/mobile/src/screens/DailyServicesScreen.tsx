@@ -334,7 +334,7 @@ export function DailyServicesScreen({ locale, onBack }: { locale: Locale; onBack
                         {entry.url ? copy.openOfficial : copy.findNearby}
                       </AppText>
                     </View>
-                    <Ionicons name={isRtl ? 'open-outline' : 'arrow-up-right'} size={18} color={palette.jadeBright} />
+                    <Ionicons name="open-outline" size={18} color={palette.jadeBright} />
                   </View>
                 </GlassCard>
               </MotionPressable>
