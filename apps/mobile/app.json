@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wessali",
     "slug": "wessali",
-    "version": "0.1.0",
+    "version": "0.3.0",
     "scheme": "wessali",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dz.wessali.app",
-      "buildNumber": "51",
+      "buildNumber": "52",
       "infoPlist": {
         "UIUserInterfaceStyle": "Light",
         "UIViewControllerBasedStatusBarAppearance": false

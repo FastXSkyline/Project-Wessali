@@ -29,6 +29,7 @@ import { RequestsScreen } from './src/screens/RequestsScreen';
 import { PartnerScreen } from './src/screens/PartnerScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { TrackingScreen } from './src/screens/TrackingScreen';
+import { DailyServicesScreen } from './src/screens/DailyServicesScreen';
 import type { Booking } from './src/types';
 import { ScreenTransition, type MotionDirection } from './src/ui/motion';
 
@@ -67,6 +68,7 @@ function AppRoot() {
   const app = useWessali();
   const [tab, setTab] = useState<Tab>('home');
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [dailyServicesOpen, setDailyServicesOpen] = useState(false);
   const [trackingBooking, setTrackingBooking] = useState<Booking | null>(null);
   const [motionDirection, setMotionDirection] = useState<MotionDirection>('fade');
 
@@ -74,6 +76,7 @@ function AppRoot() {
     if (!app.session) {
       setTab('home');
       setBookingOpen(false);
+      setDailyServicesOpen(false);
       setTrackingBooking(null);
       setMotionDirection('down');
     } else {
@@ -108,6 +111,12 @@ function AppRoot() {
     setMotionDirection('up');
     app.beginBooking(kind);
     setBookingOpen(true);
+  }
+
+  function openDailyServices() {
+    app.setError('');
+    setMotionDirection('up');
+    setDailyServicesOpen(true);
   }
 
   function continueAsProvider() {
@@ -149,6 +158,17 @@ function AppRoot() {
         setTrackingBooking(null);
       }} />;
     }
+    if (dailyServicesOpen) {
+      return (
+        <DailyServicesScreen
+          locale={app.locale}
+          onBack={() => {
+            setMotionDirection('down');
+            setDailyServicesOpen(false);
+          }}
+        />
+      );
+    }
     if (tab === 'requests') {
       return (
         <RequestsScreen
@@ -180,6 +200,7 @@ function AppRoot() {
         onOpenRequests={() => navigate('requests')}
         onOpenPartner={() => navigate('partner')}
         onOpenProfile={() => navigate('profile')}
+        onOpenDailyServices={openDailyServices}
         onOpenTracking={() => {
           if (app.activeBooking) {
             setMotionDirection('forward');
@@ -198,7 +219,9 @@ function AppRoot() {
         ? `tracking:${trackingBooking.id}`
         : bookingOpen
           ? 'booking'
-          : `tab:${tab}:${app.isProvider ? 'provider' : 'customer'}`;
+          : dailyServicesOpen
+            ? 'daily-services'
+            : `tab:${tab}:${app.isProvider ? 'provider' : 'customer'}`;
 
   const message = app.error || app.notice;
 
@@ -213,7 +236,7 @@ function AppRoot() {
         >
           {content}
         </ScreenTransition>
-        {app.session && !bookingOpen && !trackingBooking ? (
+        {app.session && !bookingOpen && !trackingBooking && !dailyServicesOpen ? (
           <BottomDock
             active={tab}
             onSelect={navigate}

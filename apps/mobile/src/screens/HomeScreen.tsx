@@ -27,6 +27,7 @@ type Props = {
   onOpenPartner: () => void;
   onOpenProfile: () => void;
   onOpenTracking: () => void;
+  onOpenDailyServices: () => void;
 };
 
 function greetingFor(app: WessaliApp) {
@@ -40,7 +41,7 @@ function statusText(app: WessaliApp, status: string) {
   return (app.ui.status as Record<string, string>)[status] ?? status.replaceAll('_', ' ');
 }
 
-export function HomeScreen({ app, onStartRequest, onOpenService, onOpenRequests, onOpenPartner, onOpenProfile, onOpenTracking }: Props) {
+export function HomeScreen({ app, onStartRequest, onOpenService, onOpenRequests, onOpenPartner, onOpenProfile, onOpenTracking, onOpenDailyServices }: Props) {
   const { isRtl, locale, ui, session, bookings, activeBookings, activeBooking } = app;
   const { isRtl: rtl } = useLocaleValue();
   const completed = bookings.filter((booking) => booking.status === 'completed').length;
@@ -127,6 +128,16 @@ export function HomeScreen({ app, onStartRequest, onOpenService, onOpenRequests,
           <AppText variant="caption" tone="muted">{ui.serviceWaterShort}</AppText>
         </View>
         <Ionicons name={isRtl ? 'chevron-back' : 'chevron-forward'} size={17} color={palette.aqua} />
+      </MotionPressable>
+
+      <SectionHeading title={ui.dailyServicesTitle} />
+      <MotionPressable accessibilityRole="button" accessibilityLabel={ui.dailyServicesButton} onPress={onOpenDailyServices} style={styles.dailyAction} contentStyle={[styles.dailyActionContent, rtl && styles.rowReverse]}>
+        <View style={styles.dailyActionIcon}><Ionicons name="grid-outline" size={19} color={palette.jade} /></View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText variant="bodyStrong">{ui.dailyServicesButton}</AppText>
+          <AppText variant="caption" tone="muted">{ui.dailyServicesBody}</AppText>
+        </View>
+        <Ionicons name={isRtl ? 'chevron-back' : 'chevron-forward'} size={17} color={palette.jadeBright} />
       </MotionPressable>
 
       <SectionHeading title={ui.recentTitle} action={ui.seeAll} onAction={onOpenRequests} />
@@ -233,6 +244,9 @@ const styles = StyleSheet.create({
   serviceActionLabel: { marginHorizontal: 12, marginBottom: 10, opacity: 0.8 },
   waterAction: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: palette.lineSoft, padding: 11 },
   waterActionContent: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dailyAction: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: palette.lineSoft, padding: 12 },
+  dailyActionContent: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  dailyActionIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E8F3FC', alignItems: 'center', justifyContent: 'center' },
   trackRowContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   serviceCardContentWrap: { flex: 1, justifyContent: 'flex-end' },
   shortcutContent: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 6 },
