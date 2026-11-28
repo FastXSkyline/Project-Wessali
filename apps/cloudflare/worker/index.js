@@ -81,14 +81,17 @@ async function passwordHash(password) {
   const salt = randomBytes(16);
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256);
-  return "pbkdf2$120000$" + base64url(salt) + "$" + base64url(new Uint8Array(bits));
+  return "pbkdf2$100000$" + base64url(salt) + "$" + base64url(new Uint8Array(bits));
 }
 async function verifyPassword(password, stored) {
   if (typeof password !== "string" || typeof stored !== "string") return false;
   const parts = stored.split("$");
   if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
-  const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 300000) return false;
+  const storedIterations = Number(parts[1]);
+  // 120000 is a legacy label bug: hashes created by the Worker used 100000 iterations.
+  const iterations = storedIterations === 120000 ? 100000 : storedIterations;
+  if (!Number.isInteger(storedIterations) || storedIterations < 10000 || storedIterations > 300000 ||
+      !Number.isInteger(iterations) || iterations < 10000 || iterations > 100000) return false;
   try {
     const decode = (value) => {
       const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -267,6 +270,10 @@ async function handleAuth(request, env, path) {
     );
     const valid = user && user.status === "active" && await verifyPassword(input.password, user.password_hash);
     if (!valid) fail(401, "The phone number or password is incorrect.");
+    if (user.password_hash.startsWith("pbkdf2$120000$")) {
+      const upgradedHash = await passwordHash(input.password);
+      await run(env.DB, "UPDATE users SET password_hash=?,updated_at=? WHERE id=?", upgradedHash, isoNow(), user.id);
+    }
     const role = input.role || "customer";
     if (!USER_ROLES.includes(role)) fail(400, "Choose a customer or provider account.");
     const session = await createUserSession(env.DB, user, role);
@@ -491,6 +498,10 @@ async function adminLogin(request, env, url) {
     const admin = await first(env.DB, "SELECT id,email,display_name,password_hash,status,must_change_password FROM admin_users WHERE email=? COLLATE NOCASE", email);
     const valid = admin && admin.status === "active" && await verifyPassword(input.password, admin.password_hash);
     if (!valid) fail(401, "The administrator email or password is incorrect.");
+    if (admin.password_hash.startsWith("pbkdf2$120000$")) {
+      const upgradedHash = await passwordHash(input.password);
+      await run(env.DB, "UPDATE admin_users SET password_hash=?,updated_at=? WHERE id=?", upgradedHash, isoNow(), admin.id);
+    }
     const session = await createAdminSession(env.DB, admin);
     await run(env.DB, "UPDATE admin_users SET last_login_at=?,updated_at=? WHERE id=?", isoNow(), isoNow(), admin.id);
     return json({ user: session.user }, 200, { "Set-Cookie": adminCookie(session.token, 43200) });
