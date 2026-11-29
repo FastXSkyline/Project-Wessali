@@ -295,35 +295,57 @@ tbody tr:hover{background:rgba(71,145,198,.075)}
 </div></section>
 
 <section id="page-updates" class="page">
-  <article class="panel">
-    <div class="panel-head">
-      <div><h2>Latest mobile builds</h2><p>Download published Wessali builds directly through this dashboard.</p></div>
-      <button class="btn ghost" id="refreshUpdatesBtn" type="button">Check latest</button>
+  <div class="updates-hero">
+    <div class="updates-hero-copy">
+      <span class="section-kicker">RELEASE MANAGEMENT</span>
+      <h2>Mobile app releases</h2>
+      <p>Keep Android and iOS test builds in one place. Check the current release, review what changed, then download the package directly.</p>
     </div>
-    <p class="notice">The download is streamed from Wessali's Cloudflare service. You do not need to open GitHub Releases. Only signed-in administrators can access these files.</p>
-    <div id="updatesStatus" class="notice" role="status" aria-live="polite">Open this page to check the latest Android and iOS builds.</div>
-  </article>
-  <div class="cards app-update-grid">
-    <article class="provider-card update-card">
-      <div class="update-platform-row"><span class="update-platform-mark">ANDROID</span><span class="badge green">APK</span></div>
-      <h3>Android application</h3>
-      <p class="update-description">Installable Android package. Choose this build for Android phones and tablets.</p>
-      <div class="update-meta" id="androidUpdateMeta">Checking for the latest APK…</div>
-      <div class="update-actions">
-        <a id="androidDownloadBtn" class="btn primary update-download" href="/v1/admin/app-updates/android/download" download aria-disabled="true">Download latest APK</a>
+    <div class="updates-hero-actions">
+      <span class="updates-secure"><i></i> ADMIN DOWNLOADS</span>
+      <button class="btn primary" id="refreshUpdatesBtn" type="button"><span aria-hidden="true">↻</span> Check for updates</button>
+    </div>
+  </div>
+  <div class="updates-statusbar" id="updatesStatus" role="status" aria-live="polite"><span class="status-indicator"></span><span>Checking the latest published releases…</span></div>
+  <div class="updates-section-heading">
+    <div><span class="section-kicker">AVAILABLE BUILDS</span><h2>Choose your platform</h2></div>
+    <span class="updates-source">Source: Wessali release pipeline</span>
+  </div>
+  <div class="update-release-grid">
+    <article class="release-card release-android">
+      <div class="release-card-top">
+        <div class="release-platform"><span class="release-platform-icon android-icon" aria-hidden="true">A</span><div><span class="release-overline">ANDROID</span><h3>Android application</h3></div></div>
+        <span class="release-type-pill">APK</span>
       </div>
-      <p class="update-footnote">The current CI package is debug-signed for testing. Android may ask you to allow installation from your browser.</p>
-    </article>
-    <article class="provider-card update-card">
-      <div class="update-platform-row"><span class="update-platform-mark">APPLE IOS</span><span class="badge amber">IPA</span></div>
-      <h3>iPhone application</h3>
-      <p class="update-description">iOS application archive produced by the GitHub build workflow.</p>
-      <div class="update-meta" id="iosUpdateMeta">Checking for the latest IPA…</div>
-      <div class="update-actions">
-        <a id="iosDownloadBtn" class="btn primary update-download" href="/v1/admin/app-updates/ios/download" download aria-disabled="true">Download latest IPA</a>
+      <div class="release-version-row"><div><span class="release-small-label">APP VERSION</span><strong id="androidVersion">—</strong></div><span class="release-update-number" id="androidUpdateNumber">UPDATE —</span></div>
+      <div class="release-file-line"><span class="release-file-icon" aria-hidden="true">↳</span><span id="androidFilename">Waiting for published APK…</span></div>
+      <div class="release-facts">
+        <div><span>FILE SIZE</span><strong id="androidFileSize">—</strong></div><div><span>PUBLISHED</span><strong id="androidPublished">—</strong></div>
+        <div><span>ARCHITECTURE</span><strong>ARM64</strong></div><div><span>SIGNING</span><strong>Debug test build</strong></div>
       </div>
-      <p class="update-footnote">The current iOS workflow publishes an unsigned IPA. It must be signed with an Apple distribution certificate and provisioning profile before installation.</p>
+      <div class="release-checksum"><div><span>SHA-256 CHECKSUM</span><code id="androidChecksum">Not available</code></div><button class="copy-checksum" id="androidCopyChecksum" type="button" disabled aria-label="Copy Android SHA-256 checksum">COPY</button></div>
+      <details class="release-notes"><summary><span>What changed in this release</span><span class="notes-chevron">⌄</span></summary><div class="release-notes-content" id="androidReleaseNotes">Release notes will appear here when a build is published.</div></details>
+      <div class="release-card-footer"><span class="release-ready" id="androidReleaseState"><i></i> Checking availability</span><a id="androidDownloadBtn" class="btn primary release-download" href="/v1/admin/app-updates/android/download" download aria-disabled="true"><span aria-hidden="true">↓</span> Download APK</a></div>
     </article>
+    <article class="release-card release-ios">
+      <div class="release-card-top">
+        <div class="release-platform"><span class="release-platform-icon ios-icon" aria-hidden="true">iOS</span><div><span class="release-overline">APPLE PLATFORM</span><h3>iPhone application</h3></div></div>
+        <span class="release-type-pill">IPA</span>
+      </div>
+      <div class="release-version-row"><div><span class="release-small-label">APP VERSION</span><strong id="iosVersion">—</strong></div><span class="release-update-number" id="iosUpdateNumber">UPDATE —</span></div>
+      <div class="release-file-line"><span class="release-file-icon" aria-hidden="true">↳</span><span id="iosFilename">Waiting for published IPA…</span></div>
+      <div class="release-facts">
+        <div><span>FILE SIZE</span><strong id="iosFileSize">—</strong></div><div><span>PUBLISHED</span><strong id="iosPublished">—</strong></div>
+        <div><span>PACKAGE</span><strong>iOS device</strong></div><div><span>SIGNING</span><strong>Unsigned</strong></div>
+      </div>
+      <div class="release-checksum"><div><span>SHA-256 CHECKSUM</span><code id="iosChecksum">Not available</code></div><button class="copy-checksum" id="iosCopyChecksum" type="button" disabled aria-label="Copy iOS SHA-256 checksum">COPY</button></div>
+      <details class="release-notes"><summary><span>What changed in this release</span><span class="notes-chevron">⌄</span></summary><div class="release-notes-content" id="iosReleaseNotes">Release notes will appear here when a build is published.</div></details>
+      <div class="release-card-footer"><span class="release-ready" id="iosReleaseState"><i></i> Checking availability</span><a id="iosDownloadBtn" class="btn primary release-download" href="/v1/admin/app-updates/ios/download" download aria-disabled="true"><span aria-hidden="true">↓</span> Download IPA</a></div>
+    </article>
+  </div>
+  <div class="updates-help-grid">
+    <article class="updates-help-card"><span class="help-icon">A</span><div><strong>Android installation</strong><p>The APK is a debug-signed ARM64 test build. Android may ask you to allow installs from your browser. It is not a production Play Store release.</p></div></article>
+    <article class="updates-help-card"><span class="help-icon">i</span><div><strong>iOS installation</strong><p>The IPA is currently unsigned. It needs an Apple signing certificate and provisioning profile before it can be installed on an iPhone.</p></div></article>
   </div>
 </section>
 <section id="page-audit" class="page"><div class="panel table-panel"><div class="table-head"><div><h2>Administrative audit trail</h2><p class="notice">Reviews, account actions and order interventions.</p></div></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
