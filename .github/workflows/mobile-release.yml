@@ -1,0 +1,393 @@
+name: Wessali Combined Mobile Release
+
+on:
+  push:
+    branches: [main, customer-blue-redesign]
+    paths:
+      - '.github/workflows/mobile-release.yml'
+      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/ios-unsigned-ipa.yml'
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.nvmrc'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  cancel-legacy-builds:
+    name: Stop separate Android/iOS release workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Cancel older one-platform release runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_IDS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$GITHUB_REF_NAME&per_page=100" \
+            --jq '.workflow_runs[]
+              | select(.status == "queued" or .status == "in_progress")
+              | select(.name == "Build Wessali Android APK" or (.name | startswith("Build Wessali iOS IPA")))
+              | .id')"
+          if [[ -z "$RUN_IDS" ]]; then
+            echo "No older separate platform release runs are active."
+            exit 0
+          fi
+          while IFS= read -r RUN_ID; do
+            [[ -z "$RUN_ID" ]] && continue
+            echo "Cancelling legacy platform run $RUN_ID"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/cancel" || true
+          done <<< "$RUN_IDS"
+
+  prepare-version:
+    name: Read the shared app version
+    needs: cancel-legacy-builds
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      update_number: ${{ steps.version.outputs.update_number }}
+    steps:
+      - name: Check out this exact source revision
+        uses: actions/checkout@v7
+
+      - name: Read and validate shared Android/iOS build numbers
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          ANDROID_UPDATE="$(node -p "require('./apps/mobile/app.json').expo.android.versionCode")"
+          IOS_UPDATE="$(node -p "require('./apps/mobile/app.json').expo.ios.buildNumber")"
+          if [[ "$ANDROID_UPDATE" != "$IOS_UPDATE" ]]; then
+            echo "Android versionCode and iOS buildNumber must match." >&2
+            exit 1
+          fi
+          if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semantic app version: $APP_VERSION" >&2
+            exit 1
+          fi
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "update_number=$ANDROID_UPDATE" >> "$GITHUB_OUTPUT"
+          echo "Building Wessali v$APP_VERSION — Update $ANDROID_UPDATE"
+
+  build-android:
+    name: Build standalone Android release APK
+    needs: [cancel-legacy-builds, prepare-version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      APP_VERSION: ${{ needs.prepare-version.outputs.app_version }}
+      UPDATE_NUMBER: ${{ needs.prepare-version.outputs.update_number }}
+    steps:
+      - name: Check out this exact source revision
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          install: false
+          cache: true
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/platform-tools"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -d "$ANDROID_HOME/build-tools"
+          echo "Android SDK: $ANDROID_HOME"
+          ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 3
+
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @wessali/contracts build
+          pnpm --filter @wessali/design-tokens build
+          pnpm --filter @wessali/i18n build
+
+      - name: Validate Expo configuration
+        working-directory: apps/mobile
+        run: pnpm exec expo config --type public --json > /tmp/wessali-expo-config.json
+
+      - name: Generate native Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+
+      - name: Build standalone Release APK
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify APK archive, ABI coverage, JS bundle and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_APK="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          APK="Wessali-Android-v$APP_VERSION-update-$UPDATE_NUMBER-universal.apk"
+          test -s "$SOURCE_APK"
+          cp "$SOURCE_APK" "$APK"
+          unzip -tq "$APK"
+          ABIS="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" { print $2 }' | sort -u)"
+          printf 'Packaged ABIs: %s\n' "$ABIS"
+          for ABI in armeabi-v7a arm64-v8a x86 x86_64; do
+            if ! grep -Fxq "$ABI" <<<"$ABIS"; then
+              echo "Required Android ABI is missing: $ABI" >&2
+              exit 1
+            fi
+          done
+          if ! unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'; then
+            echo "The APK is missing assets/index.android.bundle." >&2
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          ls -lh "$APK"
+
+      - name: Upload Android APK for the combined release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wessali-Android-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-Universal
+          path: Wessali-Android-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-universal.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-ios:
+    name: Build unsigned iOS Release IPA
+    needs: [cancel-legacy-builds, prepare-version]
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      COCOAPODS_DISABLE_STATS: "true"
+      APP_VERSION: ${{ needs.prepare-version.outputs.app_version }}
+      UPDATE_NUMBER: ${{ needs.prepare-version.outputs.update_number }}
+    steps:
+      - name: Check out this exact source revision
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          install: false
+          cache: true
+
+      - name: Install workspace dependencies
+        run: CI=false pnpm install --no-frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: |
+          pnpm --filter @wessali/contracts build
+          pnpm --filter @wessali/design-tokens build
+          pnpm --filter @wessali/i18n build
+
+      - name: Generate native iOS project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform ios --no-install --clean
+
+      - name: Install CocoaPods dependencies
+        working-directory: apps/mobile/ios
+        timeout-minutes: 20
+        run: pod install --verbose
+
+      - name: Verify Wessali Xcode scheme
+        id: ios-project
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(find apps/mobile/ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
+          if [ -z "$WORKSPACE" ]; then
+            echo "No Xcode workspace was generated."
+            exit 1
+          fi
+          xcodebuild -list -json -workspace "$WORKSPACE" > "$RUNNER_TEMP/xcode-list.json"
+          python3 - "$RUNNER_TEMP/xcode-list.json" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              data = json.load(f)
+          schemes = data.get("workspace", {}).get("schemes", [])
+          print("Available Xcode schemes:")
+          for scheme in schemes:
+              print(f" - {scheme}")
+          if "Wessali" not in schemes:
+              raise SystemExit("Required application scheme 'Wessali' was not found.")
+          PY
+          echo "workspace=$WORKSPACE" >> "$GITHUB_OUTPUT"
+
+      - name: Build Wessali iOS device app without code signing
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace "${{ steps.ios-project.outputs.workspace }}" \
+            -scheme Wessali \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/WessaliDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify Wessali.app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/WessaliDerivedData/Build/Products/Release-iphoneos/Wessali.app"
+          test -d "$APP_PATH"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
+          echo "Verified application bundle: $APP_PATH"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/WessaliDerivedData/Build/Products/Release-iphoneos/Wessali.app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/Wessali.app"
+          find "$RUNNER_TEMP/ipa/Payload" -type d -name _CodeSignature -prune -exec rm -rf {} +
+          find "$RUNNER_TEMP/ipa/Payload" -type f -name embedded.mobileprovision -delete
+          cd "$RUNNER_TEMP/ipa"
+          IPA_FILENAME="Wessali-iOS-v$APP_VERSION-update-$UPDATE_NUMBER-unsigned.ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/$IPA_FILENAME" Payload
+          test -s "$GITHUB_WORKSPACE/$IPA_FILENAME"
+          unzip -tq "$GITHUB_WORKSPACE/$IPA_FILENAME"
+          ls -lh "$GITHUB_WORKSPACE/$IPA_FILENAME"
+
+      - name: Upload iOS IPA for the combined release
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wessali-iOS-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-unsigned
+          path: Wessali-iOS-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-combined-release:
+    name: Publish one release containing APK + IPA
+    needs: [prepare-version, build-android, build-ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact release source and history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download verified Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Wessali-Android-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-Universal
+          path: release-assets/android
+
+      - name: Download verified iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Wessali-iOS-v${{ needs.prepare-version.outputs.app_version }}-update-${{ needs.prepare-version.outputs.update_number }}-unsigned
+          path: release-assets/ios
+
+      - name: Publish both mobile packages in one GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.prepare-version.outputs.app_version }}
+          UPDATE_NUMBER: ${{ needs.prepare-version.outputs.update_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find release-assets/android -maxdepth 2 -type f -name '*.apk' -print -quit)"
+          IPA_PATH="$(find release-assets/ios -maxdepth 2 -type f -name '*.ipa' -print -quit)"
+          test -n "$APK_PATH" && test -s "$APK_PATH"
+          test -n "$IPA_PATH" && test -s "$IPA_PATH"
+          unzip -tq "$APK_PATH"
+          unzip -tq "$IPA_PATH"
+
+          APK_FILENAME="$(basename "$APK_PATH")"
+          IPA_FILENAME="$(basename "$IPA_PATH")"
+          APK_SHA256="$(sha256sum "$APK_PATH" | cut -d ' ' -f 1)"
+          IPA_SHA256="$(sha256sum "$IPA_PATH" | cut -d ' ' -f 1)"
+          SHORT_SHA="$(printf '%.7s' "$GITHUB_SHA")"
+          TAG="wessali-v$APP_VERSION-update-$UPDATE_NUMBER-$SHORT_SHA"
+          TITLE="Wessali v$APP_VERSION — Update $UPDATE_NUMBER"
+
+          PREVIOUS_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease \
+            --jq '[.[] | select(.tagName | startswith("wessali-v")) | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            TAG_REF="$PREVIOUS_TAG^{commit}"
+            if git rev-parse -q --verify "$TAG_REF" >/dev/null; then
+              CHANGELOG="$(git log -n 20 --no-merges --pretty=format:'- %s' "$PREVIOUS_TAG..$GITHUB_SHA")"
+            else
+              CHANGELOG=""
+            fi
+          else
+            CHANGELOG="$(git log -n 12 --no-merges --pretty=format:'- %s' "$GITHUB_SHA")"
+          fi
+          if [[ -z "$CHANGELOG" ]]; then
+            CHANGELOG="- Maintenance and release metadata update."
+          fi
+
+          {
+            echo "## Wessali v$APP_VERSION — Update $UPDATE_NUMBER"
+            echo
+            echo "### Changes"
+            echo "$CHANGELOG"
+            echo
+            echo "### Android"
+            echo "- File: $APK_FILENAME"
+            echo "- Build: standalone Release variant, Universal (armeabi-v7a, arm64-v8a, x86, x86_64)"
+            echo "- Signing: debug-signed testing build; not Play Store production signing"
+            echo "- SHA-256: $APK_SHA256"
+            echo
+            echo "### iOS"
+            echo "- File: $IPA_FILENAME"
+            echo "- Signing: unsigned; Apple distribution signing and provisioning are required before installation"
+            echo "- SHA-256: $IPA_SHA256"
+            echo
+            echo "### Source"
+            echo "- Commit: $GITHUB_SHA"
+          } > release-notes.md
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" "$IPA_PATH" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "$APK_PATH" "$IPA_PATH" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --target "$GITHUB_SHA"
+          fi
+
+          RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
+          {
+            echo "## $TITLE"
+            echo
+            echo "[Open the single Wessali release containing Android APK and iOS IPA]($RELEASE_URL)"
+            echo
+            echo "- Android: $APK_FILENAME"
+            echo "- iOS: $IPA_FILENAME"
+            echo
+            echo "- Android SHA-256: $APK_SHA256"
+            echo "- iOS SHA-256: $IPA_SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
