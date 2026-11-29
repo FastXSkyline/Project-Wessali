@@ -18,7 +18,7 @@ import { palette } from '../theme';
 import { AppText } from './base';
 import { MotionPressable } from './motion';
 
-export type PickedLocation = { address: string; latitude: number; longitude: number };
+export type PickedLocation = { address: string; latitude: number; longitude: number; accuracyMeters?: number | null };
 type Coordinates = { latitude: number; longitude: number };
 type Props = {
   visible: boolean;
@@ -32,7 +32,17 @@ const DEFAULT_CENTER: Coordinates = { latitude: 36.7538, longitude: 3.0588 };
 function addressFrom(parts: Location.LocationGeocodedAddress[]) {
   const item = parts[0];
   if (!item) return '';
-  return [item.name, item.street, item.district, item.city, item.region, item.country]
+  return [
+    item.name,
+    item.streetNumber,
+    item.street,
+    item.district,
+    item.subregion,
+    item.city,
+    item.region,
+    item.postalCode,
+    item.country,
+  ]
     .filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index)
     .join(', ');
 }
@@ -180,16 +190,16 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
         return;
       }
 
-      // Use a recent cached fix immediately when available. A fresh balanced
-      // fix avoids the long high-accuracy navigation wait on the booking flow.
+      // Reuse only a fresh and reasonably accurate fix. A kilometre-wide
+      // cached position is not useful for a pickup entrance or roadside pin.
       const cached = await Location.getLastKnownPositionAsync({
-        maxAge: 60_000,
-        requiredAccuracy: 1_500,
+        maxAge: 30_000,
+        requiredAccuracy: 80,
       });
       const fix =
         cached ??
         (await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
+          accuracy: Location.Accuracy.High,
         }));
 
       const point = {
@@ -214,6 +224,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
     if (typeof point?.latitude !== 'number' || typeof point.longitude !== 'number') return;
     const next = { latitude: point.latitude, longitude: point.longitude };
     centerRef.current = next;
+    setLocationAccuracy(null);
 
     // Only commit React state after the camera has settled. The camera itself
     // is never controlled by this value, so each drag frame cannot snap it back.
@@ -233,6 +244,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
     }
     const next = { latitude: point.latitude, longitude: point.longitude };
     centerRef.current = next;
+    setLocationAccuracy(null);
     setCenter(next);
     void resolveAddress(next);
   }
@@ -255,6 +267,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       address: resolved || `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`,
       latitude: point.latitude,
       longitude: point.longitude,
+      accuracyMeters: locationAccuracy,
     });
   }
 
