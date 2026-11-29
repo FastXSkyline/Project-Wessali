@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { AppleMaps, GoogleMaps } from 'expo-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -14,6 +14,7 @@ import { RouteProgress, TripRoute } from '../ui/trip';
 import { apiRequest } from '../api';
 import { androidMapsConfigured } from '../platform';
 import { MotionPressable } from '../ui/motion';
+import { LocationDetails, bookingLocationPoints, openLocationInMaps } from '../ui/LocationDetails';
 
 const DEFAULT_CENTER = { latitude: 36.7538, longitude: 3.0588 };
 
@@ -243,21 +244,20 @@ export function TrackingScreen({
 
   const hasMapPins = appleMarkers.length > 0;
   const mapText = locale === 'ar'
-    ? { title: 'عرض الخريطة غير مهيأ', body: 'يمكنك فتح نقطة الطلب في تطبيق الخرائط. يلزم مفتاح Google Maps لتفعيل الخريطة داخل Android.', action: 'فتح في الخرائط' }
+    ? { title: 'عرض الخريطة غير مهيأ', body: 'يمكنك فتح نقطة الطلب في تطبيق الخرائط. يلزم مفتاح Google Maps لتفعيل الخريطة داخل Android.', action: 'فتح في تطبيق الخرائط' }
     : locale === 'fr'
-      ? { title: 'Carte non configurée', body: 'Ouvrez le point de la demande dans votre application de cartes. Une clé Google Maps est nécessaire pour afficher la carte dans Android.', action: 'Ouvrir dans Cartes' }
-      : { title: 'Map preview is not configured', body: 'Open this request location in your maps app. Android in-app maps require a Google Maps API key.', action: 'Open in Maps' };
+      ? { title: 'Carte non configurée', body: 'Ouvrez le point de la demande dans votre application de cartes. Une clé Google Maps est nécessaire pour afficher la carte dans Android.', action: 'Ouvrir dans votre application de cartes' }
+      : { title: 'Map preview is not configured', body: 'Open this request location in your maps app. Android in-app maps require a Google Maps API key.', action: 'Open in your maps app' };
 
   async function openExternalMap() {
-    const point = providerLocation ?? pickup ?? destination ?? DEFAULT_CENTER;
-    const url = pickup && destination
-      ? `https://www.google.com/maps/dir/?api=1&origin=${pickup.latitude},${pickup.longitude}&destination=${destination.latitude},${destination.longitude}&travelmode=driving`
-      : `https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`;
-    try {
-      await Linking.openURL(url);
-    } catch {
-      // Keep the request screen usable when no maps app or browser is available.
-    }
+    const point = providerLocation ?? destination ?? pickup;
+    if (!point) return;
+    await openLocationInMaps({
+      key: 'tracking-point',
+      title: locale === 'ar' ? 'موقع المهمة' : locale === 'fr' ? 'Lieu de la mission' : 'Job location',
+      latitude: point.latitude,
+      longitude: point.longitude,
+    }, locale);
   }
 
   return (
@@ -411,7 +411,26 @@ export function TrackingScreen({
         </View>
         <View style={{ height: 14 }} />
         <TripRoute booking={booking} locale={locale} />
-        <View style={{ height: 15 }} />
+        <LocationDetails
+          points={[
+            ...bookingLocationPoints(booking, locale),
+            ...(providerLocation ? [{
+              key: 'provider-live',
+              title: locale === 'ar' ? 'الموقع المباشر لمقدم الخدمة' : locale === 'fr' ? 'Position en direct du prestataire' : 'Provider live location',
+              latitude: providerLocation.latitude,
+              longitude: providerLocation.longitude,
+              detail: locale === 'ar'
+                ? 'آخر تحديث ' + new Date(providerLocation.recordedAt).toLocaleTimeString()
+                : locale === 'fr'
+                  ? 'Dernière mise à jour ' + new Date(providerLocation.recordedAt).toLocaleTimeString()
+                  : 'Updated ' + new Date(providerLocation.recordedAt).toLocaleTimeString(),
+              accent: '#279B84',
+            }] : []),
+          ]}
+          locale={locale}
+          compact
+        />
+        <View style={{ height: 10 }} />
         <RouteProgress status={booking.status} />
         <View style={[styles.referenceRow, rtl && styles.rowReverse]}>
           <AppText variant="caption" tone="muted">
