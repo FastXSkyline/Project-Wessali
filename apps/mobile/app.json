@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dz.wessali.app",
-      "buildNumber": "55",
+      "buildNumber": "56",
       "infoPlist": {
         "UIUserInterfaceStyle": "Light",
         "UIViewControllerBasedStatusBarAppearance": false
@@ -24,7 +24,7 @@
       "adaptiveIcon": {
         "backgroundColor": "#082B50"
       },
-      "versionCode": 55
+      "versionCode": 56
     },
     "androidStatusBar": {
       "barStyle": "dark-content"

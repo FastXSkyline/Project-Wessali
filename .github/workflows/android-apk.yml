@@ -101,20 +101,30 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease
 
       - name: Verify APK package and signature
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-          APK="Wessali-Android-v${APP_VERSION}-update-${UPDATE_NUMBER}-arm64.apk"
+          SOURCE_APK="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          APK="Wessali-Android-v${APP_VERSION}-update-${UPDATE_NUMBER}-universal.apk"
           test -s "$SOURCE_APK"
           cp "$SOURCE_APK" "$APK"
           unzip -tq "$APK"
-          ABIS="$(unzip -Z1 "$APK" | sed -n 's#^lib/\([^/]*\)/.*#\1#p' | sort -u | tr '\n' ' ')"
-          test "$ABIS" = "arm64-v8a "
-          echo "Packaged ABI: $ABIS"
+          ABIS="$(unzip -Z1 "$APK" | sed -n 's#^lib/\\([^/]*\\)/.*#\\1#p' | sort -u)"
+          printf 'Packaged ABIs:\\n%s\\n' "$ABIS"
+          for ABI in armeabi-v7a arm64-v8a x86 x86_64; do
+            if ! grep -Fxq "$ABI" <<<"$ABIS"; then
+              echo "Required Android ABI is missing: $ABI" >&2
+              exit 1
+            fi
+          done
+          if ! unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'; then
+            echo "The APK is missing assets/index.android.bundle; refusing to publish a Metro-dependent build." >&2
+            exit 1
+          fi
+          echo "Embedded React Native JavaScript bundle verified."
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "Android apksigner was not found."
@@ -129,8 +139,8 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-ARM64
-          path: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-arm64.apk
+          name: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-Universal
+          path: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-universal.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -157,14 +167,14 @@ jobs:
             echo
             echo "### Build details"
             echo "- Package: ${APK_FILENAME}"
-            echo "- Architecture: ARM64 (arm64-v8a)"
-            echo "- Signing: debug-signed testing build; not a production Play Store release"
+            echo "- Architecture: Universal (armeabi-v7a, arm64-v8a, x86, x86_64)"
+            echo "- Signing: debug-signed testing build; not a production Play Store release; contains an embedded JavaScript bundle"
             echo "- Commit: ${GITHUB_SHA}"
             echo "- SHA-256: ${APK_SHA256}"
           } > release-notes.md
           gh release create "$TAG" "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Wessali Android v${APP_VERSION} — Update ${UPDATE_NUMBER} (ARM64 APK)" \
+            --title "Wessali Android v${APP_VERSION} — Update ${UPDATE_NUMBER} (Universal APK)" \
             --notes-file release-notes.md \
             --target "$GITHUB_SHA"
           RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
