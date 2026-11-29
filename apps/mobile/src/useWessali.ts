@@ -63,10 +63,12 @@ export function useWessali() {
   const [pickupCoordinates, setPickupCoordinates] = useState<{
     latitude: number;
     longitude: number;
+    accuracyMeters?: number | null;
   } | null>(null);
   const [destinationCoordinates, setDestinationCoordinates] = useState<{
     latitude: number;
     longitude: number;
+    accuracyMeters?: number | null;
   } | null>(null);
   const [customerNotes, setCustomerNotes] = useState('');
   const [cargoDescription, setCargoDescription] = useState('');
@@ -88,6 +90,12 @@ export function useWessali() {
   const [businessName, setBusinessName] = useState('');
   const [providerServices, setProviderServices] = useState<ServiceKind[]>(['freight']);
   const [trackingBookingId, setTrackingBookingId] = useState<string | null>(null);
+  const [providerCurrentLocation, setProviderCurrentLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracyMeters: number | null;
+    recordedAt: string;
+  } | null>(null);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   const ui = copy[locale];
@@ -316,6 +324,7 @@ export function useWessali() {
       locationSubscription.current = null;
     }
     setTrackingBookingId(null);
+    setProviderCurrentLocation(null);
     if (session && activeTrackingId && session.user.role === 'provider') {
       try {
         await apiRequest(
@@ -579,14 +588,21 @@ export function useWessali() {
         { method: 'POST' },
       );
       setTrackingBookingId(bookingId);
+      setProviderCurrentLocation(null);
       locationSubscription.current = await Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.Balanced,
+          accuracy: Location.Accuracy.High,
           timeInterval: 15000,
-          distanceInterval: 25,
+          distanceInterval: 15,
         },
         (position) => {
           const { latitude, longitude, accuracy } = position.coords;
+          setProviderCurrentLocation({
+            latitude,
+            longitude,
+            accuracyMeters: accuracy ?? null,
+            recordedAt: new Date().toISOString(),
+          });
           void apiRequest(
             apiBaseUrl,
             `/providers/bookings/${bookingId}/location`,
@@ -624,6 +640,7 @@ export function useWessali() {
       locationSubscription.current = null;
     }
     setTrackingBookingId(null);
+    setProviderCurrentLocation(null);
     if (session && bookingId) {
       try {
         await apiRequest(
@@ -726,6 +743,7 @@ export function useWessali() {
     providerRequests,
     providerJobs,
     trackingBookingId,
+    providerCurrentLocation,
     startLocationSharing,
     stopLocationSharing,
     businessName,
