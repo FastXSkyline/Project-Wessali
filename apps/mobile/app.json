@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wessali",
     "slug": "wessali",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "scheme": "wessali",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -11,10 +11,15 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "dz.wessali.app",
-      "buildNumber": "56",
+      "buildNumber": "57",
       "infoPlist": {
         "UIUserInterfaceStyle": "Light",
-        "UIViewControllerBasedStatusBarAppearance": false
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "LSApplicationQueriesSchemes": [
+          "maps",
+          "comgooglemaps",
+          "waze"
+        ]
       },
       "deploymentTarget": "18.0"
     },
@@ -24,7 +29,7 @@
       "adaptiveIcon": {
         "backgroundColor": "#082B50"
       },
-      "versionCode": 56
+      "versionCode": 57
     },
     "androidStatusBar": {
       "barStyle": "dark-content"
