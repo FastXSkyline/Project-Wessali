@@ -5,19 +5,20 @@ import {
   Linking,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppleMaps, GoogleMaps } from 'expo-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { androidMapsConfigured } from '../platform';
 import * as Location from 'expo-location';
-import { Location as PreciseLocation, LocationAccuracy, LocationProfile } from 'expo-location/next';
 import { LinearGradient } from 'expo-linear-gradient';
 import { palette } from '../theme';
 import { AppText } from './base';
+import { MotionPressable } from './motion';
 
-export type PickedLocation = { address: string; latitude: number; longitude: number };
+export type PickedLocation = { address: string; latitude: number; longitude: number; accuracyMeters?: number | null };
 type Coordinates = { latitude: number; longitude: number };
 type Props = {
   visible: boolean;
@@ -31,12 +32,23 @@ const DEFAULT_CENTER: Coordinates = { latitude: 36.7538, longitude: 3.0588 };
 function addressFrom(parts: Location.LocationGeocodedAddress[]) {
   const item = parts[0];
   if (!item) return '';
-  return [item.name, item.street, item.district, item.city, item.region, item.country]
+  return [
+    item.name,
+    item.streetNumber,
+    item.street,
+    item.district,
+    item.subregion,
+    item.city,
+    item.region,
+    item.postalCode,
+    item.country,
+  ]
     .filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index)
     .join(', ');
 }
 
 export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
+  const insets = useSafeAreaInsets();
   const [center, setCenter] = useState<Coordinates>(DEFAULT_CENTER);
   const [mapStart, setMapStart] = useState<Coordinates>(DEFAULT_CENTER);
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
@@ -120,6 +132,14 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       accuracy:
         locale === 'ar' ? 'دقة الموقع' : locale === 'fr' ? 'Précision' : 'Location accuracy',
       meters: locale === 'ar' ? 'م' : locale === 'fr' ? 'm' : 'm',
+      mapUnavailableTitle:
+        locale === 'ar' ? 'معاينة الخريطة غير مفعّلة' : locale === 'fr' ? 'Aperçu de la carte indisponible' : 'Map preview is not configured',
+      mapUnavailableBody:
+        locale === 'ar'
+          ? 'يمكنك استعمال موقع GPS الحالي ثم تأكيده، أو إدخال العنوان يدوياً. يلزم إعداد مفتاح خرائط Google لتفعيل الخريطة على Android.'
+          : locale === 'fr'
+            ? 'Utilisez votre position GPS puis confirmez-la, ou saisissez l’adresse manuellement. Une clé Google Maps est nécessaire pour activer la carte sur Android.'
+            : 'Use your current GPS position and confirm it, or enter the address manually. Android map previews require a Google Maps API key.',
     }),
     [locale],
   );
@@ -161,36 +181,8 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
   async function locate() {
     setLoading(true);
     try {
-      if (!PreciseLocation.hasLocationServicesEnabled()) {
-        if (Platform.OS === 'android') {
-          const enabled = await PreciseLocation.enableLocationServices();
-          if (!enabled) {
-            Alert.alert(copy.title, copy.servicesOff);
-            return;
-          }
-        } else {
-          Alert.alert(copy.title, copy.servicesOff, [
-            { text: copy.cancel, style: 'cancel' },
-            { text: copy.settings, onPress: () => void Linking.openSettings() },
-          ]);
-          return;
-        }
-      }
-
-      const permission = await PreciseLocation.requestForegroundPermissions();
+      const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
-        if (!permission.canAskAgain) {
-          Alert.alert(copy.permissionTitle, copy.permission, [
-            { text: copy.cancel, style: 'cancel' },
-            { text: copy.settings, onPress: () => void Linking.openSettings() },
-          ]);
-        } else {
-          Alert.alert(copy.permissionTitle, copy.permission);
-        }
-        return;
-      }
-
-      if (permission.accuracy === LocationAccuracy.REDUCED) {
         Alert.alert(copy.permissionTitle, copy.permission, [
           { text: copy.cancel, style: 'cancel' },
           { text: copy.settings, onPress: () => void Linking.openSettings() },
@@ -198,25 +190,27 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
         return;
       }
 
-      const fix = await PreciseLocation.getPosition({
-        maxCachedAge: 0,
-        timeout: 25,
-        profile: LocationProfile.OTHER_NAVIGATION,
+      // Reuse only a fresh and reasonably accurate fix. A kilometre-wide
+      // cached position is not useful for a pickup entrance or roadside pin.
+      const cached = await Location.getLastKnownPositionAsync({
+        maxAge: 30_000,
+        requiredAccuracy: 80,
       });
-      if (!fix) {
-        Alert.alert(copy.title, copy.locationFailed);
-        return;
-      }
+      const fix =
+        cached ??
+        (await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        }));
 
       const point = {
-        latitude: fix.coordinates.latitude,
-        longitude: fix.coordinates.longitude,
+        latitude: fix.coords.latitude,
+        longitude: fix.coords.longitude,
       };
       centerRef.current = point;
       setCenter(point);
       setMapStart(point);
       setUserLocation(point);
-      setLocationAccuracy(fix.horizontalAccuracy);
+      setLocationAccuracy(fix.coords.accuracy ?? null);
       setMapKey((current) => current + 1);
       await resolveAddress(point);
     } catch {
@@ -230,6 +224,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
     if (typeof point?.latitude !== 'number' || typeof point.longitude !== 'number') return;
     const next = { latitude: point.latitude, longitude: point.longitude };
     centerRef.current = next;
+    setLocationAccuracy(null);
 
     // Only commit React state after the camera has settled. The camera itself
     // is never controlled by this value, so each drag frame cannot snap it back.
@@ -249,6 +244,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
     }
     const next = { latitude: point.latitude, longitude: point.longitude };
     centerRef.current = next;
+    setLocationAccuracy(null);
     setCenter(next);
     void resolveAddress(next);
   }
@@ -271,6 +267,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       address: resolved || `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`,
       latitude: point.latitude,
       longitude: point.longitude,
+      accuracyMeters: locationAccuracy,
     });
   }
 
@@ -292,11 +289,11 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <View style={[styles.header, rtl && styles.rowReverse]}>
-          <Pressable onPress={onClose} style={styles.close}>
+          <MotionPressable onPress={onClose} style={styles.close} contentStyle={styles.actionContent}>
             <Ionicons name="close" size={21} color={palette.ink} />
-          </Pressable>
+          </MotionPressable>
           <View style={{ flex: 1, gap: 2 }}>
             <AppText variant="h2">{copy.title}</AppText>
             <AppText variant="caption" tone="muted">
@@ -309,18 +306,18 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
           {Platform.OS === 'ios' ? (
             <AppleMaps.View
               key={`apple-${mapKey}`}
-              style={StyleSheet.absoluteFill}
+              style={styles.nativeMap}
               cameraPosition={cameraPosition}
               markers={userMarker}
               properties={{ isMyLocationEnabled: Boolean(userLocation), selectionEnabled: true }}
-              uiSettings={{ myLocationButtonEnabled: true, compassEnabled: true }}
+              uiSettings={{ myLocationButtonEnabled: false, compassEnabled: true }}
               onCameraMove={(event) => handleCameraMove(event.coordinates)}
               onMapClick={(event) => handleMapTap(event.coordinates)}
             />
-          ) : Platform.OS === 'android' ? (
+          ) : Platform.OS === 'android' && androidMapsConfigured ? (
             <GoogleMaps.View
               key={`google-${mapKey}`}
-              style={StyleSheet.absoluteFill}
+              style={styles.nativeMap}
               cameraPosition={cameraPosition}
               userLocation={
                 userLocation ? { coordinates: userLocation, followUserLocation: false } : undefined
@@ -332,18 +329,22 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
             />
           ) : (
             <View style={styles.mapFallback}>
-              <AppText variant="body" tone="muted">
-                Maps are available on iOS and Android.
+              <Ionicons name="map-outline" size={30} color={palette.jadeDeep} />
+              <AppText variant="bodyStrong" align="center">{copy.mapUnavailableTitle}</AppText>
+              <AppText variant="caption" tone="muted" align="center" style={{ maxWidth: 280 }}>
+                {copy.mapUnavailableBody}
               </AppText>
             </View>
           )}
 
           {/* This pin marks the map centre. The device's blue location dot remains separate. */}
-          <View pointerEvents="none" style={styles.pin}>
-            <Ionicons name="location" size={35} color={palette.jadeDeep} />
-          </View>
+          {Platform.OS !== 'android' || androidMapsConfigured ? (
+            <View pointerEvents="none" style={styles.pin}>
+              <Ionicons name="location" size={35} color={palette.jadeDeep} />
+            </View>
+          ) : null}
           <LinearGradient
-            colors={['rgba(243,243,239,0.9)', 'rgba(243,243,239,0)']}
+            colors={['rgba(244,247,251,0.92)', 'rgba(243,243,239,0)']}
             style={styles.mapTopFade}
             pointerEvents="none"
           />
@@ -354,13 +355,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
           ) : null}
         </View>
 
-        <View style={styles.bottom}>
-          <Pressable onPress={() => void locate()} disabled={loading} style={styles.locateButton}>
-            <Ionicons name="locate" size={18} color={palette.jadeDeep} />
-            <AppText variant="label" style={{ color: palette.jadeDeep }}>
-              {copy.current}
-            </AppText>
-          </Pressable>
+        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <View style={styles.addressCard}>
             <View style={[styles.addressTop, rtl && styles.rowReverse]}>
               <Ionicons name="location-outline" size={18} color={palette.jadeDeep} />
@@ -381,16 +376,30 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
               {copy.coords}: {center.latitude.toFixed(6)}, {center.longitude.toFixed(6)}
             </AppText>
           </View>
-          <Pressable
-            disabled={loading}
-            onPress={() => void confirm()}
-            style={[styles.confirm, loading && { opacity: 0.55 }]}
-          >
-            <AppText variant="bodyStrong" style={{ color: '#FFFFFF' }}>
-              {copy.confirm}
-            </AppText>
-            <Ionicons name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color="#FFFFFF" />
-          </Pressable>
+          <View style={[styles.bottomActions, rtl && styles.rowReverse]}>
+            <MotionPressable
+              onPress={() => void locate()}
+              disabled={loading}
+              style={styles.locateButton}
+              contentStyle={styles.locateContent}
+            >
+              <Ionicons name="locate" size={18} color={palette.jadeDeep} />
+              <AppText variant="label" style={{ color: palette.jadeDeep }} numberOfLines={1}>
+                {copy.current}
+              </AppText>
+            </MotionPressable>
+            <MotionPressable
+              disabled={loading}
+              onPress={() => void confirm()}
+              style={[styles.confirm, loading && { opacity: 0.55 }]}
+              contentStyle={styles.confirmContent}
+            >
+              <AppText variant="bodyStrong" style={{ color: '#FFFFFF' }}>
+                {copy.confirm}
+              </AppText>
+              <Ionicons name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color="#FFFFFF" />
+            </MotionPressable>
+          </View>
         </View>
       </View>
     </Modal>
@@ -398,7 +407,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: palette.canvas, paddingTop: 58 },
+  root: { flex: 1, backgroundColor: palette.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -407,6 +416,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   rowReverse: { flexDirection: 'row-reverse' },
+  actionContent: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   close: {
     width: 42,
     height: 42,
@@ -417,7 +427,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.lineSoft,
   },
-  mapWrap: { flex: 1, overflow: 'hidden', backgroundColor: '#E7E9E4' },
+  mapWrap: { flex: 1, flexShrink: 1, minHeight: 220, minWidth: 0, overflow: 'hidden', backgroundColor: '#E8F0F9' },
+  nativeMap: { flex: 1, width: '100%', minHeight: 180 },
   mapFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pin: {
     position: 'absolute',
@@ -443,23 +454,43 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.92)',
   },
   bottom: {
+    flexShrink: 0,
     paddingHorizontal: 18,
-    paddingTop: 13,
-    paddingBottom: 28,
-    gap: 11,
+    paddingTop: 11,
+    paddingBottom: 12,
+    gap: 10,
     backgroundColor: palette.canvas,
   },
-  locateButton: {
+  bottomActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 13,
-    paddingVertical: 10,
+    gap: 10,
+    minHeight: 50,
+  },
+  locateButton: {
+    width: 148,
+    height: 50,
+    minHeight: 50,
+    maxHeight: 50,
+    flexGrow: 0,
+    flexShrink: 0,
+    alignSelf: 'auto',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
     borderRadius: 14,
-    backgroundColor: 'rgba(88,116,94,0.08)',
+    backgroundColor: 'rgba(23,111,194,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(88,116,94,0.2)',
+  },
+  locateContent: {
+    width: '100%',
+    height: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   addressCard: {
     padding: 14,
@@ -470,10 +501,23 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   addressTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  confirmContent: {
+    height: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
   confirm: {
-    minHeight: 52,
-    borderRadius: 17,
-    paddingHorizontal: 18,
+    flex: 1,
+    height: 50,
+    minHeight: 50,
+    maxHeight: 50,
+    minWidth: 0,
+    borderRadius: 15,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
