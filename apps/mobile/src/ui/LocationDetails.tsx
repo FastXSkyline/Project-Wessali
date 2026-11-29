@@ -17,6 +17,8 @@ const words = (locale: string) => ({
   coordinates: locale === 'ar' ? 'الإحداثيات الدقيقة' : locale === 'fr' ? 'Coordonnées exactes' : 'Exact coordinates',
   open: locale === 'ar' ? 'افتح الاتجاهات' : locale === 'fr' ? 'Lancer le trajet' : 'Get directions',
   choose: locale === 'ar' ? 'اختر تطبيق الخرائط' : locale === 'fr' ? 'Choisir une carte' : 'Choose a maps app',
+  pins: locale === 'ar' ? 'نقاط' : locale === 'fr' ? 'repères' : 'pins',
+  osm: locale === 'ar' ? 'خريطة الويب' : locale === 'fr' ? 'Carte web' : 'OpenStreetMap (web)',
   cancel: locale === 'ar' ? 'إلغاء' : locale === 'fr' ? 'Annuler' : 'Cancel',
   missing: locale === 'ar' ? 'اطلب من العميل تثبيت النقطة على الخريطة لتسهيل الوصول.' : locale === 'fr' ? 'Demandez au client de placer le repère sur la carte.' : 'Ask the customer to pin this exact spot on the map.',
   accuracy: locale === 'ar' ? 'دقة GPS' : locale === 'fr' ? 'Précision GPS' : 'GPS accuracy',
@@ -67,7 +69,7 @@ export async function openLocationInMaps(point: LocationPoint, locale: string) {
       await Linking.openURL(fallback).catch(() => Alert.alert(text.choose, text.failed));
       return;
     }
-    const options = [...installed.map((x) => x.name), 'OpenStreetMap (web)', text.cancel];
+    const options = [...installed.map((x) => x.name), text.osm, text.cancel];
     ActionSheetIOS.showActionSheetWithOptions(
       { title: text.choose, options, cancelButtonIndex: options.length - 1, userInterfaceStyle: 'light' },
       (index) => {
@@ -93,7 +95,7 @@ export function LocationDetails({ points, locale, showMissingPin = false, compac
       <View style={[styles.heading, isRtl && styles.reverse]}>
         <View style={styles.headingIcon}><Ionicons name="navigate-outline" size={14} color={palette.jadeDeep} /></View>
         <AppText variant="label" style={{ flex: 1 }}>{text.heading}</AppText>
-        <AppText variant="caption" style={styles.count}>{visible.filter(valid).length}/{visible.length} pins</AppText>
+        <AppText variant="caption" style={styles.count}>{visible.filter(valid).length}/{visible.length} {text.pins}</AppText>
       </View>
       {visible.map((point) => {
         const pinned = valid(point), color = point.accent ?? palette.jadeDeep;
