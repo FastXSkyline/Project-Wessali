@@ -419,14 +419,73 @@ document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("
 function navigate(tab){state.tab=tab;document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+tab));$("pageTitle").textContent=titles[tab]||"Wessali";$("pageDescription").textContent=descriptions[tab]||"Wessali operations workspace.";if(tab==="map")setTimeout(()=>{if(state.map)state.map.invalidateSize();renderMap();},100);if(tab==="updates")loadAppUpdates();}
 $("orderSearch").addEventListener("input",renderOrders);$("orderFilter").addEventListener("change",renderOrders);$("userSearch").addEventListener("input",renderUsers);
 
-function formatBytes(value){const bytes=Number(value||0);if(!Number.isFinite(bytes)||bytes<=0)return "Size unavailable";const units=["B","KB","MB","GB"];let amount=bytes,index=0;while(amount>=1024&&index<units.length-1){amount/=1024;index++;}return amount.toFixed(index===0?0:1)+" "+units[index];}
+function formatBytes(value){
+ const bytes=Number(value||0);
+ if(!Number.isFinite(bytes)||bytes<=0)return "Size unavailable";
+ const units=["B","KB","MB","GB"];let amount=bytes,index=0;
+ while(amount>=1024&&index<units.length-1){amount/=1024;index++;}
+ return amount.toFixed(index===0?0:1)+" "+units[index];
+}
+function releaseIdentity(build){
+ const source=[build.releaseName,build.tagName,build.filename].filter(Boolean).join(" ");
+ const version=source.match(/v?(\d+\.\d+\.\d+)/i);
+ let update=source.match(/(?:update|build)[\s_-]*#?(\d+)/i);
+ if(!update)update=String(build.tagName||"").match(/wessali-(?:android|ios)-(\d+)-/i);
+ return {version:version?version[1]:"Version unavailable",update:update?update[1]:"—"};
+}
+function renderReleaseNotes(container,notes){
+ container.replaceChildren();
+ const lines=String(notes||"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean).slice(0,60);
+ if(!lines.length){const p=document.createElement("p");p.textContent="No release notes were attached to this build.";container.appendChild(p);return;}
+ let list=null;
+ for(const line of lines){
+  const heading=line.match(/^#{1,6}\s+(.+)$/);
+  const bullet=line.match(/^[-*•]\s+(.+)$/);
+  if(heading){list=null;const h=document.createElement("h4");h.textContent=heading[1];container.appendChild(h);}
+  else if(bullet){if(!list){list=document.createElement("ul");container.appendChild(list);}const li=document.createElement("li");li.textContent=bullet[1];list.appendChild(li);}
+  else{list=null;const p=document.createElement("p");p.textContent=line.replace(/\*\*/g,"");container.appendChild(p);}
+ }
+}
 function setUpdateCard(platform,build){
- const meta=$(platform+"UpdateMeta");
- const button=$(platform+"DownloadBtn");
- if(!build){meta.textContent="No published "+(platform==="android"?"APK":"IPA")+" was found in the latest releases.";button.setAttribute("aria-disabled","true");button.removeAttribute("href");return;}
- const parts=[build.releaseName||build.tagName||"Wessali build",formatBytes(build.size),date(build.publishedAt)];
- if(build.digest)parts.push("SHA-256 "+build.digest.replace(/^sha256:/,"").slice(0,16)+"…");
- meta.textContent=parts.join(" · ");
+ const id=platform==="android"?"android":"ios";
+ const button=$(id+"DownloadBtn");
+ const status=$(id+"ReleaseState");
+ const checksumButton=$(id+"CopyChecksum");
+ if(!build){
+  $(id+"Version").textContent="—";
+  $(id+"UpdateNumber").textContent="UPDATE —";
+  $(id+"Filename").textContent="No published "+(platform==="android"?"APK":"IPA")+" found.";
+  $(id+"FileSize").textContent="—";
+  $(id+"Published").textContent="—";
+  $(id+"Checksum").textContent="Not available";
+  renderReleaseNotes($(id+"ReleaseNotes"),"");
+  status.classList.add("unavailable");
+  status.textContent="No published build";
+  button.setAttribute("aria-disabled","true");
+  button.removeAttribute("href");
+  checksumButton.disabled=true;
+  checksumButton.onclick=null;
+  return;
+ }
+ const identity=releaseIdentity(build);
+ $(id+"Version").textContent=identity.version;
+ $(id+"UpdateNumber").textContent="UPDATE "+identity.update;
+ $(id+"Filename").textContent=build.filename||"Filename unavailable";
+ $(id+"FileSize").textContent=formatBytes(build.size);
+ $(id+"Published").textContent=build.publishedAt?new Date(build.publishedAt).toLocaleString():"Date unavailable";
+ const fullDigest=String(build.digest||"").replace(/^sha256:/i,"");
+ $(id+"Checksum").textContent=fullDigest||"Not provided by release";
+ checksumButton.disabled=!fullDigest;
+ checksumButton.onclick=()=>{
+  if(!fullDigest||!navigator.clipboard?.writeText)return;
+  navigator.clipboard.writeText(fullDigest).then(()=>{
+   checksumButton.textContent="COPIED";
+   setTimeout(()=>{checksumButton.textContent="COPY";},1300);
+  }).catch(()=>{});
+ };
+ renderReleaseNotes($(id+"ReleaseNotes"),build.notes);
+ status.classList.remove("unavailable");
+ status.innerHTML="<i></i> Published release available";
  button.href="/v1/admin/app-updates/"+platform+"/download";
  button.setAttribute("aria-disabled","false");
 }
@@ -438,15 +497,22 @@ function renderAppUpdates(){
 async function loadAppUpdates(){
  if(state.updatesLoading)return;
  state.updatesLoading=true;
- $("updatesStatus").textContent="Checking GitHub for the latest published builds…";
+ const status=$("updatesStatus");
+ status.classList.remove("error");
+ status.classList.add("loading");
+ status.innerHTML='<span class="status-indicator"></span><span>Checking GitHub for the latest published builds…</span>';
  $("refreshUpdatesBtn").disabled=true;
  try{
   state.updates=await api("/admin/app-updates");
   renderAppUpdates();
-  $("updatesStatus").textContent="Latest published builds loaded. Downloads are served through the Wessali dashboard.";
+  const published=[state.updates.android,state.updates.ios].filter(Boolean).length;
+  status.classList.remove("loading","error");
+  status.innerHTML='<span class="status-indicator"></span><span>'+published+' of 2 platform releases are available. Files download through the protected Wessali dashboard.</span>';
   $("lastRefresh").textContent="Builds checked "+new Date().toLocaleTimeString();
  }catch(error){
-  $("updatesStatus").textContent="Could not load the latest builds: "+error.message;
+  status.classList.remove("loading");
+  status.classList.add("error");
+  status.innerHTML='<span class="status-indicator"></span><span>Could not load latest builds: '+esc(error.message)+'</span>';
   console.error(error);
   if(error.message.includes("401")){state.user=null;showLogin(false);}
  }finally{
