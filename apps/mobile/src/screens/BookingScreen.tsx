@@ -8,6 +8,7 @@ import { AppText, GlassCard, Page, useLocaleValue } from '../ui/base';
 import { ChoiceChips, Field, IconButton, InfoNote, PrimaryButton, Segmented, ToggleRow } from '../ui/controls';
 import { IconTile } from '../ui/IconTile';
 import { LocationPicker, type PickedLocation } from '../ui/LocationPicker';
+import { LocationDetails } from '../ui/LocationDetails';
 import { ContentTransition, directionBetween, MotionPressable, type MotionDirection } from '../ui/motion';
 
 export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack: () => void; onSent: () => void }) {
@@ -21,10 +22,10 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
   function applyPickedLocation(location: PickedLocation) {
     if (pickerTarget === 'pickup') {
       app.setPickupAddress(location.address);
-      app.setPickupCoordinates({ latitude: location.latitude, longitude: location.longitude });
+      app.setPickupCoordinates({ latitude: location.latitude, longitude: location.longitude, accuracyMeters: location.accuracyMeters ?? null });
     } else if (pickerTarget === 'destination') {
       app.setDestinationAddress(location.address);
-      app.setDestinationCoordinates({ latitude: location.latitude, longitude: location.longitude });
+      app.setDestinationCoordinates({ latitude: location.latitude, longitude: location.longitude, accuracyMeters: location.accuracyMeters ?? null });
     }
     setPickerTarget(null);
     setFormError('');
@@ -53,7 +54,11 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
     if (await app.submitBooking()) onSent();
   }
 
-  const chooseOnMap = locale === 'ar' ? 'اختيار من الخريطة' : locale === 'fr' ? 'Choisir sur la carte' : 'Choose on map';
+  const chooseOnMap = locale === 'ar' ? 'تثبيت الموقع على الخريطة' : locale === 'fr' ? 'Placer le point sur la carte' : 'Pin this location on the map';
+  const editPin = locale === 'ar' ? 'تعديل النقطة' : locale === 'fr' ? 'Modifier le repère' : 'Adjust pin';
+  const pickupPinTitle = locale === 'ar' ? 'موقع الاستلام' : locale === 'fr' ? 'Point de prise en charge' : 'Pickup pin';
+  const destinationPinTitle = locale === 'ar' ? 'موقع التسليم' : locale === 'fr' ? 'Point de livraison' : 'Delivery pin';
+  const locationHint = locale === 'ar' ? 'ثبّت النقطة بدقة حتى يصل إليك مقدم الخدمة مباشرة دون الحاجة للاتصال بك للسؤال عن المكان.' : locale === 'fr' ? 'Placez le repère avec précision pour que le prestataire arrive directement sans devoir vous appeler.' : 'Pin the exact spot so your provider can navigate directly instead of calling to ask where you are.'
   const setService = (value: string) => {
     const next = value as ServiceKind;
     const options = SERVICE_CATEGORIES.map((service) => service.id);
@@ -63,7 +68,7 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
   };
   return (
     <>
-      <Page topSpace={8} bottomSpace={26}>
+      <Page topSpace={8} bottomSpace={20} contentStyle={styles.pageContent}>
         <View style={[styles.header, rtl && styles.rowReverse]}>
           <IconButton icon={isRtl ? 'arrow-forward' : 'arrow-back'} label={ui.back} onPress={onBack} />
           <View style={{ flex: 1, gap: 1 }}>
@@ -80,27 +85,43 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
             options={SERVICE_CATEGORIES.map((service) => ({ value: service.id, label: service.labels[locale] }))} />
         </GlassCard>
 
-        <GlassCard padding={16} radius={21}>
+        <GlassCard padding={15} radius={21}>
           <SectionTitle title={ui.locationSection} icon="map-outline" />
-          <View style={{ height: 13 }} />
-          <Field label={ui.pickupLabel} value={app.pickupAddress} onChangeText={(value) => { app.setPickupAddress(value); app.setPickupCoordinates(null); setFormError(''); }} placeholder={ui.pickupPlaceholder} icon="location-outline" />
-          <MapAction label={chooseOnMap} selected={Boolean(app.pickupCoordinates)} onPress={() => setPickerTarget('pickup')} />
+          <View style={{ height: 9 }} />
+          <View style={styles.locationField}>
+            <Field label={ui.pickupLabel} value={app.pickupAddress} onChangeText={(value) => { app.setPickupAddress(value); app.setPickupCoordinates(null); setFormError(''); }} placeholder={ui.pickupPlaceholder} icon="location-outline" />
+            <MapAction label={app.pickupCoordinates ? editPin : chooseOnMap} selected={Boolean(app.pickupCoordinates)} onPress={() => setPickerTarget('pickup')} />
+            {app.pickupCoordinates ? (
+              <LocationDetails compact locale={locale} points={[{
+                key: 'pickup', title: pickupPinTitle, address: app.pickupAddress,
+                latitude: app.pickupCoordinates.latitude, longitude: app.pickupCoordinates.longitude,
+                accuracyMeters: app.pickupCoordinates.accuracyMeters, accent: '#279B84',
+              }]} />
+            ) : null}
+          </View>
           {selectedService === 'freight' ? (
-            <>
-              <View style={{ height: 14 }} />
+            <View style={styles.locationField}>
               <Field label={ui.destinationLabel} value={app.destinationAddress} onChangeText={(value) => { app.setDestinationAddress(value); app.setDestinationCoordinates(null); setFormError(''); }} placeholder={ui.destinationPlaceholder} icon="flag-outline" />
-              <MapAction label={chooseOnMap} selected={Boolean(app.destinationCoordinates)} onPress={() => setPickerTarget('destination')} />
-            </>
+              <MapAction label={app.destinationCoordinates ? editPin : chooseOnMap} selected={Boolean(app.destinationCoordinates)} onPress={() => setPickerTarget('destination')} />
+              {app.destinationCoordinates ? (
+                <LocationDetails compact locale={locale} points={[{
+                  key: 'destination', title: destinationPinTitle, address: app.destinationAddress,
+                  latitude: app.destinationCoordinates.latitude, longitude: app.destinationCoordinates.longitude,
+                  accuracyMeters: app.destinationCoordinates.accuracyMeters, accent: '#D76B7A',
+                }]} />
+              ) : null}
+            </View>
           ) : null}
+          <AppText variant="caption" tone="muted" style={styles.locationHint}>{locationHint}</AppText>
         </GlassCard>
 
-        <GlassCard padding={16} radius={21}>
+        <GlassCard padding={15} radius={21}>
           <SectionTitle title={ui.detailsSection} icon="clipboard-outline" />
-          <View style={{ height: 14 }} />
+          <View style={{ height: 9 }} />
           <ContentTransition transitionKey={selectedService} direction={serviceDirection} style={{ width: '100%' }}>
             <>
             {selectedService === 'freight' ? (
-              <View style={{ gap: 13 }}>
+              <View style={{ gap: 9 }}>
                 <Field label={ui.cargoLabel} value={app.cargoDescription} onChangeText={app.setCargoDescription} placeholder={ui.cargoPlaceholder} icon="cube-outline" multiline />
                 <Field label={ui.weightLabel} value={app.weightKg} onChangeText={app.setWeightKg} placeholder="1000" icon="scale-outline" keyboardType="numeric" />
                 <View style={{ gap: 8 }}>
@@ -114,14 +135,14 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
             ) : null}
   
             {selectedService === 'roadside' ? (
-              <View style={{ gap: 14 }}>
-                <View style={{ gap: 8 }}>
+              <View style={{ gap: 10 }}>
+                <View style={{ gap: 6 }}>
                   <AppText variant="label" tone="soft">{ui.vehicleLabel}</AppText>
                   <ChoiceChips accent={tone.accent} value={app.vehicleType} onChange={app.setVehicleType} options={[
                     { value: 'car', label: ui.vehicleCar }, { value: 'motorcycle', label: ui.vehicleMotorcycle }, { value: 'van', label: ui.vehicleVan }, { value: 'truck', label: ui.vehicleTruck },
                   ]} />
                 </View>
-                <View style={{ gap: 8 }}>
+                <View style={{ gap: 6 }}>
                   <AppText variant="label" tone="soft">{ui.issueLabel}</AppText>
                   <ChoiceChips accent={tone.accent} value={app.issueCategory} onChange={app.setIssueCategory} options={[
                     { value: 'mechanical', label: ui.issueMechanical }, { value: 'tyre', label: ui.issueTyre }, { value: 'battery', label: ui.issueBattery }, { value: 'fuel', label: ui.issueFuel }, { value: 'towing', label: ui.issueTowing },
@@ -135,7 +156,7 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
             ) : null}
   
             {selectedService === 'water' ? (
-              <View style={{ gap: 14 }}>
+              <View style={{ gap: 10 }}>
                 <Field label={ui.quantityLabel} value={app.quantityLitres} onChangeText={app.setQuantityLitres} placeholder="3000" icon="water-outline" keyboardType="numeric" />
                 <View style={{ gap: 8 }}>
                   <AppText variant="label" tone="soft">{ui.useLabel}</AppText>
@@ -155,7 +176,7 @@ export function BookingScreen({ app, onBack, onSent }: { app: WessaliApp; onBack
   
             </>
           </ContentTransition>
-          <View style={{ height: 14 }} />
+          <View style={{ height: 9 }} />
           <Field label={ui.notesLabel} value={app.customerNotes} onChangeText={app.setCustomerNotes} placeholder={ui.notesPlaceholder} multiline />
         </GlassCard>
 
@@ -195,6 +216,9 @@ function MapAction({ label, selected, onPress }: { label: string; selected: bool
 }
 
 const styles = StyleSheet.create({
+  pageContent: { gap: 12 },
+  locationField: { gap: 4 },
+  locationHint: { lineHeight: 16, paddingHorizontal: 2, marginTop: 2 },
   rowReverse: { flexDirection: 'row-reverse' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
