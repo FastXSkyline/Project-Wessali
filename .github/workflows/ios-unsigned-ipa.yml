@@ -40,15 +40,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node <<'NODE' >> "$GITHUB_ENV"
-          const app = require("./apps/mobile/app.json").expo;
-          const android = String(app.android.versionCode);
-          const ios = String(app.ios.buildNumber);
-          if (android !== ios) throw new Error("Android versionCode and iOS buildNumber must match.");
-          if (!/^\d+\.\d+\.\d+$/.test(app.version)) throw new Error("Invalid semantic app version.");
-          console.log("APP_VERSION=" + app.version);
-          console.log("UPDATE_NUMBER=" + android);
-          NODE
+          APP_VERSION="$(node -p "require('./apps/mobile/app.json').expo.version")"
+          ANDROID_UPDATE="$(node -p "require('./apps/mobile/app.json').expo.android.versionCode")"
+          IOS_UPDATE="$(node -p "require('./apps/mobile/app.json').expo.ios.buildNumber")"
+          if [[ "$ANDROID_UPDATE" != "$IOS_UPDATE" ]]; then
+            echo "Android versionCode and iOS buildNumber must match." >&2
+            exit 1
+          fi
+          if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semantic app version: $APP_VERSION" >&2
+            exit 1
+          fi
+          UPDATE_NUMBER="$ANDROID_UPDATE"
+          {
+            echo "APP_VERSION=$APP_VERSION"
+            echo "UPDATE_NUMBER=$UPDATE_NUMBER"
+          } >> "$GITHUB_ENV"
           echo "Release: Wessali v$APP_VERSION / Update $UPDATE_NUMBER"
 
       - name: Set up Node.js and pnpm
@@ -191,7 +198,7 @@ jobs:
           TAG="wessali-ios-v${APP_VERSION}-update-${UPDATE_NUMBER}-${SHORT_SHA}"
           PREVIOUS_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.tagName | startswith("wessali-ios-")) | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty')"
           if [[ -n "$PREVIOUS_TAG" ]] && git rev-parse -q --verify "$PREVIOUS_TAG^{commit}" >/dev/null; then
-            CHANGELOG="$(git log --no-merges --pretty=format:'- %s' "$PREVIOUS_TAG..$GITHUB_SHA" | head -n 20)"
+            CHANGELOG="$(git log -n 20 --no-merges --pretty=format:'- %s' "$PREVIOUS_TAG..$GITHUB_SHA")"
           else
             CHANGELOG="$(git log -n 12 --no-merges --pretty=format:'- %s' "$GITHUB_SHA")"
           fi
