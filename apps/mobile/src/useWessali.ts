@@ -95,6 +95,11 @@ export function useWessali() {
   const isProvider = session?.user.role === 'provider';
   const providerApproved = providerProfile?.status === 'approved';
 
+  useEffect(() => () => {
+    locationSubscription.current?.remove();
+    locationSubscription.current = null;
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 

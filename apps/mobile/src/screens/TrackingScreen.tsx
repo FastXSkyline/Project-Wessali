@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, View } from 'react-native';
 import { AppleMaps, GoogleMaps } from 'expo-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -12,6 +12,8 @@ import { AppText, GlassCard, Page, RadialGlow, useLocaleValue } from '../ui/base
 import { IconButton, StatusPill } from '../ui/controls';
 import { RouteProgress, TripRoute } from '../ui/trip';
 import { apiRequest } from '../api';
+import { androidMapsConfigured } from '../platform';
+import { MotionPressable } from '../ui/motion';
 
 const DEFAULT_CENTER = { latitude: 36.7538, longitude: 3.0588 };
 
@@ -55,11 +57,16 @@ export function TrackingScreen({
 
   useEffect(() => {
     let cancelled = false;
+    let isForeground = AppState.currentState === 'active';
+    let requestInFlight = false;
+
     const refreshProviderLocation = async () => {
+      if (cancelled || !isForeground || requestInFlight) return;
       if (!app.session?.accessToken || !isActive(booking.status)) {
         setProviderLocation(null);
         return;
       }
+      requestInFlight = true;
       try {
         const result = await apiRequest<{
           providerLocation: { latitude: number; longitude: number; recordedAt: string } | null;
@@ -71,14 +78,23 @@ export function TrackingScreen({
         if (!cancelled) setProviderLocation(result.providerLocation);
       } catch {
         if (!cancelled) setProviderLocation(null);
+      } finally {
+        requestInFlight = false;
       }
     };
 
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      const wasForeground = isForeground;
+      isForeground = nextState === 'active';
+      if (!wasForeground && isForeground) void refreshProviderLocation();
+    });
+
     void refreshProviderLocation();
-    const timer = setInterval(() => void refreshProviderLocation(), 12000);
+    const timer = setInterval(() => void refreshProviderLocation(), 15_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      appStateSubscription.remove();
     };
   }, [app.apiBaseUrl, app.session?.accessToken, booking.id, booking.status]);
 
@@ -226,6 +242,23 @@ export function TrackingScreen({
   ];
 
   const hasMapPins = appleMarkers.length > 0;
+  const mapText = locale === 'ar'
+    ? { title: 'عرض الخريطة غير مهيأ', body: 'يمكنك فتح نقطة الطلب في تطبيق الخرائط. يلزم مفتاح Google Maps لتفعيل الخريطة داخل Android.', action: 'فتح في الخرائط' }
+    : locale === 'fr'
+      ? { title: 'Carte non configurée', body: 'Ouvrez le point de la demande dans votre application de cartes. Une clé Google Maps est nécessaire pour afficher la carte dans Android.', action: 'Ouvrir dans Cartes' }
+      : { title: 'Map preview is not configured', body: 'Open this request location in your maps app. Android in-app maps require a Google Maps API key.', action: 'Open in Maps' };
+
+  async function openExternalMap() {
+    const point = providerLocation ?? pickup ?? destination ?? DEFAULT_CENTER;
+    const url = pickup && destination
+      ? `https://www.google.com/maps/dir/?api=1&origin=${pickup.latitude},${pickup.longitude}&destination=${destination.latitude},${destination.longitude}&travelmode=driving`
+      : `https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      // Keep the request screen usable when no maps app or browser is available.
+    }
+  }
 
   return (
     <Page topSpace={8} bottomSpace={20}>
@@ -263,7 +296,7 @@ export function TrackingScreen({
               }}
               uiSettings={{ compassEnabled: true, myLocationButtonEnabled: false }}
             />
-          ) : Platform.OS === 'android' ? (
+          ) : Platform.OS === 'android' && androidMapsConfigured ? (
             <GoogleMaps.View
               style={StyleSheet.absoluteFill}
               cameraPosition={cameraPosition}
@@ -285,10 +318,21 @@ export function TrackingScreen({
             />
           ) : (
             <View style={styles.mapFallback}>
-              <Ionicons name="map-outline" size={30} color="#72B9F6" />
-              <AppText variant="label" style={{ color: '#DCEBFA' }} align="center">
-                {ui.locationSection}
+              <Ionicons name="map-outline" size={32} color="#72B9F6" />
+              <AppText variant="bodyStrong" style={{ color: '#DCEBFA' }} align="center">
+                {Platform.OS === 'android' ? mapText.title : ui.locationSection}
               </AppText>
+              {Platform.OS === 'android' ? (
+                <>
+                  <AppText variant="caption" style={{ color: '#AFC5D9', maxWidth: 280 }} align="center">
+                    {mapText.body}
+                  </AppText>
+                  <MotionPressable onPress={() => void openExternalMap()} style={styles.mapOpenButton}>
+                    <AppText variant="label" style={{ color: '#FFFFFF' }}>{mapText.action}</AppText>
+                    <Ionicons name="open-outline" size={15} color="#FFFFFF" />
+                  </MotionPressable>
+                </>
+              ) : null}
             </View>
           )}
 
@@ -411,7 +455,8 @@ const styles = StyleSheet.create({
     elevation: 7,
   },
   mapTopFade: { position: 'absolute', top: 0, left: 0, right: 0, height: 74 },
-  mapFallback: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  mapFallback: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 20 },
+  mapOpenButton: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#176FC2', marginTop: 4 },
   mapLegend: {
     position: 'absolute',
     top: 13,

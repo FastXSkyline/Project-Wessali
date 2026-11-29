@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppleMaps, GoogleMaps } from 'expo-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { androidMapsConfigured } from '../platform';
 import * as Location from 'expo-location';
 import { LinearGradient } from 'expo-linear-gradient';
 import { palette } from '../theme';
@@ -36,6 +38,7 @@ function addressFrom(parts: Location.LocationGeocodedAddress[]) {
 }
 
 export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
+  const insets = useSafeAreaInsets();
   const [center, setCenter] = useState<Coordinates>(DEFAULT_CENTER);
   const [mapStart, setMapStart] = useState<Coordinates>(DEFAULT_CENTER);
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
@@ -119,6 +122,14 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       accuracy:
         locale === 'ar' ? 'دقة الموقع' : locale === 'fr' ? 'Précision' : 'Location accuracy',
       meters: locale === 'ar' ? 'م' : locale === 'fr' ? 'm' : 'm',
+      mapUnavailableTitle:
+        locale === 'ar' ? 'معاينة الخريطة غير مفعّلة' : locale === 'fr' ? 'Aperçu de la carte indisponible' : 'Map preview is not configured',
+      mapUnavailableBody:
+        locale === 'ar'
+          ? 'يمكنك استعمال موقع GPS الحالي ثم تأكيده، أو إدخال العنوان يدوياً. يلزم إعداد مفتاح خرائط Google لتفعيل الخريطة على Android.'
+          : locale === 'fr'
+            ? 'Utilisez votre position GPS puis confirmez-la, ou saisissez l’adresse manuellement. Une clé Google Maps est nécessaire pour activer la carte sur Android.'
+            : 'Use your current GPS position and confirm it, or enter the address manually. Android map previews require a Google Maps API key.',
     }),
     [locale],
   );
@@ -265,7 +276,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
       presentationStyle="fullScreen"
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingTop: insets.top + 12 }]}>
         <View style={[styles.header, rtl && styles.rowReverse]}>
           <MotionPressable onPress={onClose} style={styles.close} contentStyle={styles.actionContent}>
             <Ionicons name="close" size={21} color={palette.ink} />
@@ -290,7 +301,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
               onCameraMove={(event) => handleCameraMove(event.coordinates)}
               onMapClick={(event) => handleMapTap(event.coordinates)}
             />
-          ) : Platform.OS === 'android' ? (
+          ) : Platform.OS === 'android' && androidMapsConfigured ? (
             <GoogleMaps.View
               key={`google-${mapKey}`}
               style={styles.nativeMap}
@@ -305,16 +316,20 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
             />
           ) : (
             <View style={styles.mapFallback}>
-              <AppText variant="body" tone="muted">
-                Maps are available on iOS and Android.
+              <Ionicons name="map-outline" size={30} color={palette.jadeDeep} />
+              <AppText variant="bodyStrong" align="center">{copy.mapUnavailableTitle}</AppText>
+              <AppText variant="caption" tone="muted" align="center" style={{ maxWidth: 280 }}>
+                {copy.mapUnavailableBody}
               </AppText>
             </View>
           )}
 
           {/* This pin marks the map centre. The device's blue location dot remains separate. */}
-          <View pointerEvents="none" style={styles.pin}>
-            <Ionicons name="location" size={35} color={palette.jadeDeep} />
-          </View>
+          {Platform.OS !== 'android' || androidMapsConfigured ? (
+            <View pointerEvents="none" style={styles.pin}>
+              <Ionicons name="location" size={35} color={palette.jadeDeep} />
+            </View>
+          ) : null}
           <LinearGradient
             colors={['rgba(244,247,251,0.92)', 'rgba(243,243,239,0)']}
             style={styles.mapTopFade}
@@ -327,7 +342,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
           ) : null}
         </View>
 
-        <View style={styles.bottom}>
+        <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
           <MotionPressable onPress={() => void locate()} disabled={loading} style={styles.locateButton} contentStyle={styles.locateContent}>
             <Ionicons name="locate" size={18} color={palette.jadeDeep} />
             <AppText variant="label" style={{ color: palette.jadeDeep }}>
@@ -372,7 +387,7 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: palette.canvas, paddingTop: 58 },
+  root: { flex: 1, backgroundColor: palette.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
