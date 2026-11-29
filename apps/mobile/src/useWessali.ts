@@ -549,6 +549,7 @@ export function useWessali() {
         locationSubscription.current?.remove();
         locationSubscription.current = null;
         setTrackingBookingId(null);
+        setProviderCurrentLocation(null);
       }
       await refreshData(session);
     } catch (requestError) {
@@ -627,6 +628,7 @@ export function useWessali() {
         { method: 'POST' },
       ).catch(() => undefined);
       setTrackingBookingId(null);
+      setProviderCurrentLocation(null);
       setError(requestError instanceof Error ? requestError.message : ui.errorGeneric);
     } finally {
       setBusy(false);
