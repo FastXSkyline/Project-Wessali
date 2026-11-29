@@ -32,6 +32,24 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+
+      - name: Read shared mobile release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE' >> "$GITHUB_ENV"
+          const app = require("./apps/mobile/app.json").expo;
+          const android = String(app.android.versionCode);
+          const ios = String(app.ios.buildNumber);
+          if (android !== ios) throw new Error("Android versionCode and iOS buildNumber must match.");
+          if (!/^\d+\.\d+\.\d+$/.test(app.version)) throw new Error("Invalid semantic app version.");
+          console.log("APP_VERSION=" + app.version);
+          console.log("UPDATE_NUMBER=" + android);
+          NODE
+          echo "Release: Wessali v$APP_VERSION / Update $UPDATE_NUMBER"
 
       - name: Set up Node.js and pnpm
         uses: pnpm/setup@v3
@@ -144,18 +162,20 @@ jobs:
           find "$RUNNER_TEMP/ipa/Payload" -type f -name embedded.mobileprovision -delete
 
           cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$GITHUB_WORKSPACE/Wessali-unsigned.ipa" Payload
+          IPA_FILENAME="Wessali-iOS-v${APP_VERSION}-update-${UPDATE_NUMBER}-unsigned.ipa"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/$IPA_FILENAME" Payload
 
-          test -s "$GITHUB_WORKSPACE/Wessali-unsigned.ipa"
+          test -s "$GITHUB_WORKSPACE/$IPA_FILENAME"
           echo "Created unsigned IPA:"
-          ls -lh "$GITHUB_WORKSPACE/Wessali-unsigned.ipa"
-          unzip -l "$GITHUB_WORKSPACE/Wessali-unsigned.ipa" | head -25
+          ls -lh "$GITHUB_WORKSPACE/$IPA_FILENAME"
+          unzip -l "$GITHUB_WORKSPACE/$IPA_FILENAME" | head -25
+          echo "IPA_FILENAME=$IPA_FILENAME" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Wessali-unsigned-IPA
-          path: Wessali-unsigned.ipa
+          name: Wessali-iOS-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-unsigned
+          path: Wessali-iOS-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
 
@@ -168,16 +188,34 @@ jobs:
           set -euo pipefail
 
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          TAG="wessali-ios-${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-
-          gh release create "$TAG" "$GITHUB_WORKSPACE/Wessali-unsigned.ipa" \
+          TAG="wessali-ios-v${APP_VERSION}-update-${UPDATE_NUMBER}-${SHORT_SHA}"
+          PREVIOUS_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.tagName | startswith("wessali-ios-")) | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]] && git rev-parse -q --verify "$PREVIOUS_TAG^{commit}" >/dev/null; then
+            CHANGELOG="$(git log --no-merges --pretty=format:'- %s' "$PREVIOUS_TAG..$GITHUB_SHA" | head -n 20)"
+          else
+            CHANGELOG="$(git log -n 12 --no-merges --pretty=format:'- %s' "$GITHUB_SHA")"
+          fi
+          if [[ -z "$CHANGELOG" ]]; then CHANGELOG="- Maintenance and release metadata update."; fi
+          {
+            echo "## Wessali iOS v${APP_VERSION} — Update ${UPDATE_NUMBER}"
+            echo
+            echo "### Bug fixes and changes"
+            echo "$CHANGELOG"
+            echo
+            echo "### Build details"
+            echo "- Package: ${IPA_FILENAME}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Signing: unsigned; an Apple signing certificate and provisioning profile are required before installation"
+          } > release-notes.md
+          gh release create "$TAG" "$GITHUB_WORKSPACE/$IPA_FILENAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Wessali iOS IPA - build ${GITHUB_RUN_NUMBER}" \
-            --notes "Direct .ipa asset for commit ${GITHUB_SHA}. This build is unsigned and must be signed before installation." \
+            --title "Wessali iOS v${APP_VERSION} — Update ${UPDATE_NUMBER} (unsigned IPA)" \
+            --notes-file release-notes.md \
             --target "$GITHUB_SHA"
 
           RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
           echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
-          echo "## Direct IPA download" >> "$GITHUB_STEP_SUMMARY"
-          echo "[$TAG]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
-          echo "The release contains Wessali-unsigned.ipa as a direct file asset." >> "$GITHUB_STEP_SUMMARY"
+          echo "## Wessali iOS v${APP_VERSION} — Update ${UPDATE_NUMBER}" >> "$GITHUB_STEP_SUMMARY"
+          echo "[$IPA_FILENAME]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Included changes" >> "$GITHUB_STEP_SUMMARY"
+          echo "$CHANGELOG" >> "$GITHUB_STEP_SUMMARY"

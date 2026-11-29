@@ -343,12 +343,6 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
         </View>
 
         <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <MotionPressable onPress={() => void locate()} disabled={loading} style={styles.locateButton} contentStyle={styles.locateContent}>
-            <Ionicons name="locate" size={18} color={palette.jadeDeep} />
-            <AppText variant="label" style={{ color: palette.jadeDeep }}>
-              {copy.current}
-            </AppText>
-          </MotionPressable>
           <View style={styles.addressCard}>
             <View style={[styles.addressTop, rtl && styles.rowReverse]}>
               <Ionicons name="location-outline" size={18} color={palette.jadeDeep} />
@@ -369,17 +363,30 @@ export function LocationPicker({ visible, locale, onClose, onConfirm }: Props) {
               {copy.coords}: {center.latitude.toFixed(6)}, {center.longitude.toFixed(6)}
             </AppText>
           </View>
-          <MotionPressable
-            disabled={loading}
-            onPress={() => void confirm()}
-            style={[styles.confirm, loading && { opacity: 0.55 }]}
-            contentStyle={styles.confirmContent}
-          >
-            <AppText variant="bodyStrong" style={{ color: '#FFFFFF' }}>
-              {copy.confirm}
-            </AppText>
-            <Ionicons name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color="#FFFFFF" />
-          </MotionPressable>
+          <View style={[styles.bottomActions, rtl && styles.rowReverse]}>
+            <MotionPressable
+              onPress={() => void locate()}
+              disabled={loading}
+              style={styles.locateButton}
+              contentStyle={styles.locateContent}
+            >
+              <Ionicons name="locate" size={18} color={palette.jadeDeep} />
+              <AppText variant="label" style={{ color: palette.jadeDeep }} numberOfLines={1}>
+                {copy.current}
+              </AppText>
+            </MotionPressable>
+            <MotionPressable
+              disabled={loading}
+              onPress={() => void confirm()}
+              style={[styles.confirm, loading && { opacity: 0.55 }]}
+              contentStyle={styles.confirmContent}
+            >
+              <AppText variant="bodyStrong" style={{ color: '#FFFFFF' }}>
+                {copy.confirm}
+              </AppText>
+              <Ionicons name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color="#FFFFFF" />
+            </MotionPressable>
+          </View>
         </View>
       </View>
     </Modal>
@@ -407,7 +414,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: palette.lineSoft,
   },
-  mapWrap: { flex: 1, flexShrink: 1, minHeight: 180, overflow: 'hidden', backgroundColor: '#E8F0F9' },
+  mapWrap: { flex: 1, flexShrink: 1, minHeight: 220, minWidth: 0, overflow: 'hidden', backgroundColor: '#E8F0F9' },
   nativeMap: { flex: 1, width: '100%', minHeight: 180 },
   mapFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pin: {
@@ -434,24 +441,44 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.92)',
   },
   bottom: {
+    flexShrink: 0,
     paddingHorizontal: 18,
-    paddingTop: 13,
-    paddingBottom: 20,
-    gap: 11,
+    paddingTop: 11,
+    paddingBottom: 12,
+    gap: 10,
     backgroundColor: palette.canvas,
   },
-  locateButton: {
+  bottomActions: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 13,
-    paddingVertical: 10,
+    gap: 10,
+    minHeight: 50,
+  },
+  locateButton: {
+    width: 148,
+    height: 50,
+    minHeight: 50,
+    maxHeight: 50,
+    flexGrow: 0,
+    flexShrink: 0,
+    alignSelf: 'auto',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
     borderRadius: 14,
     backgroundColor: 'rgba(23,111,194,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(88,116,94,0.2)',
   },
-  locateContent: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  locateContent: {
+    width: '100%',
+    height: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
   addressCard: {
     padding: 14,
     borderRadius: 18,
@@ -461,11 +488,23 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   addressTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  confirmContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  confirmContent: {
+    height: '100%',
+    flexGrow: 0,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
   confirm: {
-    minHeight: 52,
-    borderRadius: 17,
-    paddingHorizontal: 18,
+    flex: 1,
+    height: 50,
+    minHeight: 50,
+    maxHeight: 50,
+    minWidth: 0,
+    borderRadius: 15,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

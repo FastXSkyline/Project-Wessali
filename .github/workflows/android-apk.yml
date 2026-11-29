@@ -32,6 +32,24 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+
+      - name: Read shared mobile release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE' >> "$GITHUB_ENV"
+          const app = require("./apps/mobile/app.json").expo;
+          const android = String(app.android.versionCode);
+          const ios = String(app.ios.buildNumber);
+          if (android !== ios) throw new Error("Android versionCode and iOS buildNumber must match.");
+          if (!/^\d+\.\d+\.\d+$/.test(app.version)) throw new Error("Invalid semantic app version.");
+          console.log("APP_VERSION=" + app.version);
+          console.log("UPDATE_NUMBER=" + android);
+          NODE
+          echo "Release: Wessali v$APP_VERSION / Update $UPDATE_NUMBER"
 
       - name: Set up Node.js and pnpm
         uses: pnpm/setup@v3
@@ -83,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           SOURCE_APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-          APK="Wessali-Android-arm64.apk"
+          APK="Wessali-Android-v${APP_VERSION}-update-${UPDATE_NUMBER}-arm64.apk"
           test -s "$SOURCE_APK"
           cp "$SOURCE_APK" "$APK"
           unzip -tq "$APK"
@@ -98,13 +116,14 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           echo "APK_SHA256=$(sha256sum "$APK" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+          echo "APK_FILENAME=$APK" >> "$GITHUB_ENV"
           ls -lh "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Wessali-Android-APK
-          path: Wessali-Android-arm64.apk
+          name: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-ARM64
+          path: Wessali-Android-v${{ env.APP_VERSION }}-update-${{ env.UPDATE_NUMBER }}-arm64.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -115,13 +134,35 @@ jobs:
         run: |
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          TAG="wessali-android-${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          TAG="wessali-android-v${APP_VERSION}-update-${UPDATE_NUMBER}-${SHORT_SHA}"
+          PREVIOUS_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,isPrerelease --jq '[.[] | select(.tagName | startswith("wessali-android-")) | select(.isDraft == false and .isPrerelease == false)][0].tagName // empty')"
+          if [[ -n "$PREVIOUS_TAG" ]] && git rev-parse -q --verify "$PREVIOUS_TAG^{commit}" >/dev/null; then
+            CHANGELOG="$(git log --no-merges --pretty=format:'- %s' "$PREVIOUS_TAG..$GITHUB_SHA" | head -n 20)"
+          else
+            CHANGELOG="$(git log -n 12 --no-merges --pretty=format:'- %s' "$GITHUB_SHA")"
+          fi
+          if [[ -z "$CHANGELOG" ]]; then CHANGELOG="- Maintenance and release metadata update."; fi
+          {
+            echo "## Wessali Android v${APP_VERSION} — Update ${UPDATE_NUMBER}"
+            echo
+            echo "### Bug fixes and changes"
+            echo "$CHANGELOG"
+            echo
+            echo "### Build details"
+            echo "- Package: ${APK_FILENAME}"
+            echo "- Architecture: ARM64 (arm64-v8a)"
+            echo "- Signing: debug-signed testing build; not a production Play Store release"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- SHA-256: ${APK_SHA256}"
+          } > release-notes.md
           gh release create "$TAG" "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Wessali Android ARM64 APK - build ${GITHUB_RUN_NUMBER}" \
-            --notes "Installable debug-signed ARM64 APK for commit ${GITHUB_SHA}. SHA-256: ${APK_SHA256}. Optimized for ARM64 Android phones; use the universal APK build for x86/x86_64 or 32-bit ARM devices. This is a testing build, not a production store-signed release." \
+            --title "Wessali Android v${APP_VERSION} — Update ${UPDATE_NUMBER} (ARM64 APK)" \
+            --notes-file release-notes.md \
             --target "$GITHUB_SHA"
           RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
-          echo "## Android APK" >> "$GITHUB_STEP_SUMMARY"
-          echo "[$TAG]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Wessali Android v${APP_VERSION} — Update ${UPDATE_NUMBER}" >> "$GITHUB_STEP_SUMMARY"
+          echo "[$APK_FILENAME]($RELEASE_URL)" >> "$GITHUB_STEP_SUMMARY"
           echo "SHA-256: ${APK_SHA256}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Included changes" >> "$GITHUB_STEP_SUMMARY"
+          echo "$CHANGELOG" >> "$GITHUB_STEP_SUMMARY"
