@@ -23,13 +23,24 @@
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.app{grid-template-columns:205px minmax(0,1fr)}.main{padding:22px 18px 40px}.grid-2{grid-template-columns:1fr}}
 @media(max-width:740px){.app{display:block}.sidebar{position:relative;width:100%;height:auto;padding:14px}.sidebar .brand{padding:0 5px 12px}.nav{display:flex;overflow:auto}.nav-label,.side-foot{display:none}.nav button{width:auto;white-space:nowrap;padding:10px}.main{padding:19px 12px 34px}.topbar{align-items:flex-start;flex-direction:column}.cards{grid-template-columns:1fr}.map{height:340px}.topbar h1{font-size:22px}}
 @media(max-width:420px){.kpis{gap:8px}.kpi{padding:13px}.kpi strong{font-size:24px}.chart-box{height:205px}}
+
+.app-update-grid{margin-top:14px}
+.update-platform-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.update-platform-mark{display:inline-flex;align-items:center;gap:8px;color:#9cccf0;font-size:9px;font-weight:900;letter-spacing:.16em}
+.update-platform-mark:before{content:"";width:8px;height:8px;border-radius:50%;background:#60b5ec;box-shadow:0 0 13px rgba(96,181,236,.45)}
+.update-card h3{font-size:17px;margin:0 0 8px}
+.update-card .update-description{min-height:38px}
+.update-meta{margin-top:13px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(3,15,28,.35);color:#a9bfd3;font-size:10px;line-height:1.75;overflow-wrap:anywhere}
+.update-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.update-download[aria-disabled="true"]{opacity:.4;pointer-events:none}
+.update-footnote{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;line-height:1.7}
 </style>
 </head>
 <body>
 <section id="auth" class="login-shell"><div class="login-card"><div class="brand"><div class="brand-mark">W</div><div><strong>Wessali Operations</strong><small>SECURE ADMIN CONSOLE</small></div></div><div class="eyebrow">Cloudflare / Wessali</div><h1 id="authTitle">Administrator sign in</h1><p class="sub" id="authSub">Manage live orders, customer accounts and partner operations.</p><form id="authForm"><label class="field hidden" id="setupKeyWrap">One-time setup key<input id="setupKey" type="password" autocomplete="off"></label><label class="field hidden" id="nameWrap">Administrator name<input id="adminName" minlength="2" maxlength="80" required></label><label class="field" id="emailWrap">Email or test username<input id="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Administrator email or fastx" required></label><label class="field">Password<input id="password" type="password" autocomplete="current-password" required></label><label class="field hidden" id="confirmWrap">Confirm password<input id="confirmPassword" type="password" minlength="12" autocomplete="new-password"></label><button class="btn primary wide" id="authButton">Sign in</button><p id="authError" class="error"></p></form><p class="notice" id="authNote">Only authorized Wessali administrators can view customer and location data. Phone numbers are not verified by SMS in this release.</p></div></section>
 <div id="app" class="app hidden">
 <aside class="sidebar"><div class="brand"><div class="brand-mark">W</div><div><strong>Wessali</strong><small>OPERATIONS INTELLIGENCE</small></div></div><div class="nav-label">Workspace</div><nav class="nav">
-<button class="active" data-tab="overview"><span class="ico">◫</span>Overview</button><button data-tab="map"><span class="ico">⌖</span>Live map</button><button data-tab="orders"><span class="ico">▤</span>Orders</button><button data-tab="users"><span class="ico">♙</span>Accounts</button><button data-tab="providers"><span class="ico">▣</span>Providers</button><button data-tab="payments"><span class="ico">◈</span>Payments</button><button data-tab="market"><span class="ico">⌂</span>Daily services</button><button data-tab="audit"><span class="ico">≋</span>Audit trail</button>
+<button class="active" data-tab="overview"><span class="ico">◫</span>Overview</button><button data-tab="map"><span class="ico">⌖</span>Live map</button><button data-tab="orders"><span class="ico">▤</span>Orders</button><button data-tab="users"><span class="ico">♙</span>Accounts</button><button data-tab="providers"><span class="ico">▣</span>Providers</button><button data-tab="payments"><span class="ico">◈</span>Payments</button><button data-tab="market"><span class="ico">⌂</span>Daily services</button><button data-tab="updates"><span class="ico">↓</span>App updates</button><button data-tab="audit"><span class="ico">≋</span>Audit trail</button>
 </nav><div class="side-foot"><span class="online-dot"></span>Cloudflare edge API<br><span id="sideEmail"></span></div></aside>
 <main class="main"><header class="topbar"><div><p>WESSALI / CONTROL PLANE</p><h1 id="pageTitle">Operations overview</h1></div><div class="top-actions"><span class="refresh-indicator" id="lastRefresh">Connecting…</span><span class="user-chip" id="adminNameChip"></span><button class="btn ghost" id="refreshBtn">Refresh</button><button class="btn ghost" id="logoutBtn">Sign out</button></div></header>
 <section id="page-overview" class="page active"><div id="kpis" class="kpis"></div><div class="grid-2"><article class="panel"><div class="panel-head"><div><h2>Order activity</h2><p>New orders · last 14 days</p></div><span class="badge">LIVE DATA</span></div><div class="chart-box"><canvas id="dailyChart"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Order status</h2><p>Current workflow distribution</p></div></div><div class="chart-box small"><canvas id="statusChart"></canvas></div></article></div><div class="grid-2"><article class="panel"><div class="panel-head"><div><h2>Service mix</h2><p>Freight, roadside and water</p></div></div><div class="chart-box small"><canvas id="serviceChart"></canvas></div></article><article class="panel"><div class="panel-head"><div><h2>Latest activity</h2><p>Most recent order changes</p></div><button class="btn ghost" data-go="orders">All orders</button></div><div id="recentEvents" class="event-list"></div></article></div></section>
@@ -55,6 +66,39 @@
 <a class="provider-card" style="display:block;text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=plumber+electrician+near+me" target="_blank" rel="noopener noreferrer"><div class="panel-head"><div><h2>Home maintenance</h2><p>Plumbers and electricians</p></div><span class="badge">MAP SEARCH</span></div><p>Find nearby home-repair services.</p></a>
 <a class="provider-card" style="display:block;text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=parcel+courier+service+near+me" target="_blank" rel="noopener noreferrer"><div class="panel-head"><div><h2>Parcel and courier services</h2><p>Local drop-off and delivery</p></div><span class="badge">MAP SEARCH</span></div><p>Find nearby parcel and courier providers.</p></a>
 </div></section>
+
+<section id="page-updates" class="page">
+  <article class="panel">
+    <div class="panel-head">
+      <div><h2>Latest mobile builds</h2><p>Download published Wessali builds directly through this dashboard.</p></div>
+      <button class="btn ghost" id="refreshUpdatesBtn" type="button">Check latest</button>
+    </div>
+    <p class="notice">The download is streamed from Wessali's Cloudflare service. You do not need to open GitHub Releases. Only signed-in administrators can access these files.</p>
+    <div id="updatesStatus" class="notice" role="status" aria-live="polite">Open this page to check the latest Android and iOS builds.</div>
+  </article>
+  <div class="cards app-update-grid">
+    <article class="provider-card update-card">
+      <div class="update-platform-row"><span class="update-platform-mark">ANDROID</span><span class="badge green">APK</span></div>
+      <h3>Android application</h3>
+      <p class="update-description">Installable Android package. Choose this build for Android phones and tablets.</p>
+      <div class="update-meta" id="androidUpdateMeta">Checking for the latest APK…</div>
+      <div class="update-actions">
+        <a id="androidDownloadBtn" class="btn primary update-download" href="/v1/admin/app-updates/android/download" download aria-disabled="true">Download latest APK</a>
+      </div>
+      <p class="update-footnote">The current CI package is debug-signed for testing. Android may ask you to allow installation from your browser.</p>
+    </article>
+    <article class="provider-card update-card">
+      <div class="update-platform-row"><span class="update-platform-mark">APPLE IOS</span><span class="badge amber">IPA</span></div>
+      <h3>iPhone application</h3>
+      <p class="update-description">iOS application archive produced by the GitHub build workflow.</p>
+      <div class="update-meta" id="iosUpdateMeta">Checking for the latest IPA…</div>
+      <div class="update-actions">
+        <a id="iosDownloadBtn" class="btn primary update-download" href="/v1/admin/app-updates/ios/download" download aria-disabled="true">Download latest IPA</a>
+      </div>
+      <p class="update-footnote">The current iOS workflow publishes an unsigned IPA. It must be signed with an Apple distribution certificate and provisioning profile before installation.</p>
+    </article>
+  </div>
+</section>
 <section id="page-audit" class="page"><div class="panel table-panel"><div class="table-head"><div><h2>Administrative audit trail</h2><p class="notice">Reviews, account actions and order interventions.</p></div></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
 </main></div>
 <div id="modal" class="modal"><div class="modal-card"><div class="modal-head"><h2 id="modalTitle">Order details</h2><button class="btn ghost" id="modalClose">Close</button></div><div id="modalBody"></div></div></div>
@@ -62,8 +106,8 @@
 <script>
 (function(){
 const $=id=>document.getElementById(id);
-const state={initialized:false,tab:"overview",overview:null,orders:[],users:[],providers:[],payments:[],audit:[],locations:[],map:null,markers:[],charts:{},user:null,loading:false};
-const titles={overview:"Operations overview",map:"Live service map",orders:"Order management",users:"Customer accounts",providers:"Provider network",payments:"Payments and settlements",market:"Algeria daily-services directory",audit:"Audit trail"};
+const state={initialized:false,tab:"overview",overview:null,orders:[],users:[],providers:[],payments:[],audit:[],locations:[],updates:null,updatesLoading:false,map:null,markers:[],charts:{},user:null,loading:false};
+const titles={overview:"Operations overview",map:"Live service map",orders:"Order management",users:"Customer accounts",providers:"Provider network",payments:"Payments and settlements",market:"Algeria daily-services directory",updates:"Mobile app downloads",audit:"Audit trail"};
 const activeStates=["submitted","matching","offer_received","accepted","provider_en_route","arrived","in_progress"];
 const esc=value=>String(value==null?"":value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const date=value=>value?new Date(value).toLocaleString():"—";
@@ -77,13 +121,50 @@ $("authForm").addEventListener("submit",async event=>{event.preventDefault();sho
 function showApp(){$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("adminNameChip").textContent=state.user?state.user.displayName:"Administrator";$("sideEmail").textContent=state.user?state.user.email:"";if(state.user&&state.user.mustChangePassword)changePasswordPrompt();}
 async function changePasswordPrompt(){const current=prompt("Temporary password confirmed. Enter your current administrator password:");if(current===null)return;const next=prompt("Set a new password with at least 12 characters:");if(!next)return;try{await api("/admin/change-password",{method:"POST",body:JSON.stringify({currentPassword:current,newPassword:next})});alert("Administrator password updated.");}catch(error){alert(error.message);}}
 $("logoutBtn").onclick=async()=>{try{await api("/admin/auth/logout",{method:"POST",body:"{}"});}catch{}state.user=null;showLogin(false);};
-$("refreshBtn").onclick=()=>loadAll();
+$("refreshBtn").onclick=()=>state.tab==="updates"?loadAppUpdates():loadAll();
+$("refreshUpdatesBtn").onclick=()=>loadAppUpdates();
 $("modalClose").onclick=()=> $("modal").classList.remove("open");
 $("modal").addEventListener("click",e=>{if(e.target===$("modal"))$("modal").classList.remove("open");});
 document.querySelectorAll(".nav button").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.tab)));
 document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.go)));
-function navigate(tab){state.tab=tab;document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+tab));$("pageTitle").textContent=titles[tab]||"Wessali";if(tab==="map")setTimeout(()=>{if(state.map)state.map.invalidateSize();renderMap();},100);}
+function navigate(tab){state.tab=tab;document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+tab));$("pageTitle").textContent=titles[tab]||"Wessali";if(tab==="map")setTimeout(()=>{if(state.map)state.map.invalidateSize();renderMap();},100);if(tab==="updates")loadAppUpdates();}
 $("orderSearch").addEventListener("input",renderOrders);$("orderFilter").addEventListener("change",renderOrders);$("userSearch").addEventListener("input",renderUsers);
+
+function formatBytes(value){const bytes=Number(value||0);if(!Number.isFinite(bytes)||bytes<=0)return "Size unavailable";const units=["B","KB","MB","GB"];let amount=bytes,index=0;while(amount>=1024&&index<units.length-1){amount/=1024;index++;}return amount.toFixed(index===0?0:1)+" "+units[index];}
+function setUpdateCard(platform,build){
+ const meta=$(platform+"UpdateMeta");
+ const button=$(platform+"DownloadBtn");
+ if(!build){meta.textContent="No published "+(platform==="android"?"APK":"IPA")+" was found in the latest releases.";button.setAttribute("aria-disabled","true");button.removeAttribute("href");return;}
+ const parts=[build.releaseName||build.tagName||"Wessali build",formatBytes(build.size),date(build.publishedAt)];
+ if(build.digest)parts.push("SHA-256 "+build.digest.replace(/^sha256:/,"").slice(0,16)+"…");
+ meta.textContent=parts.join(" · ");
+ button.href="/v1/admin/app-updates/"+platform+"/download";
+ button.setAttribute("aria-disabled","false");
+}
+function renderAppUpdates(){
+ const updates=state.updates||{};
+ setUpdateCard("android",updates.android);
+ setUpdateCard("ios",updates.ios);
+}
+async function loadAppUpdates(){
+ if(state.updatesLoading)return;
+ state.updatesLoading=true;
+ $("updatesStatus").textContent="Checking GitHub for the latest published builds…";
+ $("refreshUpdatesBtn").disabled=true;
+ try{
+  state.updates=await api("/admin/app-updates");
+  renderAppUpdates();
+  $("updatesStatus").textContent="Latest published builds loaded. Downloads are served through the Wessali dashboard.";
+  $("lastRefresh").textContent="Builds checked "+new Date().toLocaleTimeString();
+ }catch(error){
+  $("updatesStatus").textContent="Could not load the latest builds: "+error.message;
+  console.error(error);
+  if(error.message.includes("401")){state.user=null;showLogin(false);}
+ }finally{
+  state.updatesLoading=false;
+  $("refreshUpdatesBtn").disabled=false;
+ }
+}
 async function loadAll(){if(state.loading)return;state.loading=true;$("lastRefresh").textContent="Synchronizing…";try{const values=await Promise.all([api("/admin/overview"),api("/admin/bookings?limit=500"),api("/admin/users"),api("/admin/providers"),api("/admin/payments"),api("/admin/audit"),api("/admin/locations")]);[state.overview,state.orders,state.users,state.providers,state.payments,state.audit,state.locations]=values;renderAll();$("lastRefresh").textContent="Updated "+new Date().toLocaleTimeString();}catch(error){$("lastRefresh").textContent="Refresh failed";console.error(error);if(error.message.includes("401")){state.user=null;showLogin(false);}else alert(error.message);}finally{state.loading=false;}}
 function renderAll(){renderKpis();renderCharts();renderRecent();renderOrders();renderUsers();renderProviders();renderPayments();renderAudit();if(state.tab==="map")renderMap();}
 function renderKpis(){const o=state.overview||{};const items=[["Active orders",o.active_bookings,"Current jobs"],["Registered accounts",o.total_users,"Customer and provider accounts"],["Providers awaiting review",o.pending_providers,"Applications to process"],["Completed orders",o.completed_bookings,"Successfully completed"]];$("kpis").innerHTML=items.map((x,i)=>'<article class="kpi"><label>'+x[0]+'</label><strong class="accent">'+Number(x[1]||0).toLocaleString()+'</strong><small>'+x[2]+'</small></article>').join("");}
