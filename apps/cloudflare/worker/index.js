@@ -608,7 +608,7 @@ async function handleAdmin(request, env, url) {
     const builds = await getLatestMobileBuilds();
     return json({ android: publicMobileBuild(builds.android), ios: publicMobileBuild(builds.ios) });
   }
-  const appDownload = /^\\/admin\\/app-updates\\/(android|ios)\\/download$/.exec(path);
+  const appDownload = /^\/admin\/app-updates\/(android|ios)\/download$/.exec(path);
   if (appDownload && request.method === "GET") {
     const platform = appDownload[1];
     const builds = await getLatestMobileBuilds();
