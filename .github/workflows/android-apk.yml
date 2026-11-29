@@ -76,15 +76,20 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
 
       - name: Verify APK package and signature
         shell: bash
         run: |
           set -euo pipefail
-          APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+          SOURCE_APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="Wessali-Android-arm64.apk"
+          test -s "$SOURCE_APK"
+          cp "$SOURCE_APK" "$APK"
           unzip -tq "$APK"
+          ABIS="$(unzip -Z1 "$APK" | sed -n 's#^lib/\([^/]*\)/.*#\1#p' | sort -u | tr '\n' ' ')"
+          test "$ABIS" = "arm64-v8a "
+          echo "Packaged ABI: $ABIS"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "Android apksigner was not found."
@@ -99,7 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Wessali-Android-APK
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: Wessali-Android-arm64.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -113,8 +118,8 @@ jobs:
           TAG="wessali-android-${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
           gh release create "$TAG" "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Wessali Android APK - build ${GITHUB_RUN_NUMBER}" \
-            --notes "Installable debug-signed APK for commit ${GITHUB_SHA}. SHA-256: ${APK_SHA256}. This APK is intended for direct testing; create a separately signed production release for Google Play." \
+            --title "Wessali Android ARM64 APK - build ${GITHUB_RUN_NUMBER}" \
+            --notes "Installable debug-signed ARM64 APK for commit ${GITHUB_SHA}. SHA-256: ${APK_SHA256}. Optimized for ARM64 Android phones; use the universal APK build for x86/x86_64 or 32-bit ARM devices. This is a testing build, not a production store-signed release." \
             --target "$GITHUB_SHA"
           RELEASE_URL="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
           echo "## Android APK" >> "$GITHUB_STEP_SUMMARY"
