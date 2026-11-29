@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Linking, RefreshControl, StyleSheet, View } from 'react-native';
+import { Alert, RefreshControl, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SERVICE_CATEGORIES, type ServiceKind } from '@wessali/contracts';
 import { palette, serviceTheme } from '../theme';
@@ -8,6 +8,7 @@ import type { Booking } from '../types';
 import { AppText, EmptyArt, GlassCard, Page, useLocaleValue } from '../ui/base';
 import { IconButton, PrimaryButton, SecondaryButton, Segmented, StatusPill } from '../ui/controls';
 import { IconTile } from '../ui/IconTile';
+import { LocationDetails, bookingLocationPoints } from '../ui/LocationDetails';
 import { RouteProgress, TripRoute } from '../ui/trip';
 import { ContentTransition, directionBetween, MotionPressable, StaggeredItem, type MotionDirection } from '../ui/motion';
 import { formatShortDate, isActive, isClosed } from '../utils';
@@ -189,6 +190,7 @@ function CustomerBookingCard({
       <View style={styles.routeWrap}>
         <TripRoute booking={booking} locale={locale} />
       </View>
+      <LocationDetails points={bookingLocationPoints(booking, locale)} locale={locale} compact />
 
       {isActive(booking.status) ? (
         <View style={{ gap: 10, marginTop: 14 }}>
@@ -482,7 +484,7 @@ function AvailableCard({ app, booking }: { app: WessaliApp; booking: Booking }) 
       <View style={styles.routeWrap}>
         <TripRoute booking={booking} locale={locale} />
       </View>
-      <CoordinateNavigation booking={booking} locale={locale} />
+      <LocationDetails points={bookingLocationPoints(booking, locale)} locale={locale} showMissingPin compact />
       {booking.customer_notes ? (
         <AppText variant="caption" tone="muted" numberOfLines={2} style={{ marginTop: 10 }}>
           {booking.customer_notes}
@@ -522,7 +524,23 @@ function JobCard({ app, booking }: { app: WessaliApp; booking: Booking }) {
       <View style={styles.routeWrap}>
         <TripRoute booking={booking} locale={locale} />
       </View>
-      <CoordinateNavigation booking={booking} locale={locale} />
+      <LocationDetails
+        points={[
+          ...bookingLocationPoints(booking, locale),
+          ...(app.trackingBookingId === booking.id && app.providerCurrentLocation ? [{
+            key: 'provider-live',
+            title: locale === 'ar' ? 'موقعك المباشر كمقدم خدمة' : locale === 'fr' ? 'Votre position en direct' : 'Your live provider position',
+            latitude: app.providerCurrentLocation.latitude,
+            longitude: app.providerCurrentLocation.longitude,
+            accuracyMeters: app.providerCurrentLocation.accuracyMeters,
+            detail: locale === 'ar' ? 'يتم تحديثها أثناء مشاركة الموقع' : locale === 'fr' ? 'Mis à jour pendant le partage' : 'Updated while live sharing is active',
+            accent: '#279B84',
+          }] : []),
+        ]}
+        locale={locale}
+        showMissingPin
+        compact
+      />
       <View style={{ gap: 10, marginTop: 14 }}>
         <RouteProgress status={booking.status} />
         <PrimaryButton
@@ -549,57 +567,6 @@ function JobCard({ app, booking }: { app: WessaliApp; booking: Booking }) {
         ) : null}
       </View>
     </GlassCard>
-  );
-}
-
-function CoordinateNavigation({ booking, locale }: { booking: Booking; locale: string }) {
-  const pickupReady =
-    typeof booking.pickup_latitude === 'number' && typeof booking.pickup_longitude === 'number';
-  const destinationReady =
-    typeof booking.destination_latitude === 'number' &&
-    typeof booking.destination_longitude === 'number';
-  if (!pickupReady && !destinationReady) return null;
-  const open = (latitude: number, longitude: number) =>
-    Linking.openURL(`https://maps.google.com/?q=${latitude},${longitude}`);
-  const pickup =
-    locale === 'ar'
-      ? 'فتح موقع الاستلام'
-      : locale === 'fr'
-        ? 'Ouvrir le retrait'
-        : 'Open pickup pin';
-  const destination =
-    locale === 'ar'
-      ? 'فتح موقع التسليم'
-      : locale === 'fr'
-        ? 'Ouvrir la destination'
-        : 'Open destination pin';
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 11 }}>
-      {pickupReady ? (
-        <MotionPressable
-          onPress={() => void open(booking.pickup_latitude!, booking.pickup_longitude!)}
-          style={styles.mapLink}
-          contentStyle={styles.mapLinkContent}
-        >
-          <Ionicons name="navigate-outline" size={14} color={palette.jadeDeep} />
-          <AppText variant="caption" style={{ color: palette.jadeDeep }}>
-            {pickup}
-          </AppText>
-        </MotionPressable>
-      ) : null}
-      {destinationReady ? (
-        <MotionPressable
-          onPress={() => void open(booking.destination_latitude!, booking.destination_longitude!)}
-          style={styles.mapLink}
-          contentStyle={styles.mapLinkContent}
-        >
-          <Ionicons name="flag-outline" size={14} color={palette.jadeDeep} />
-          <AppText variant="caption" style={{ color: palette.jadeDeep }}>
-            {destination}
-          </AppText>
-        </MotionPressable>
-      ) : null}
-    </View>
   );
 }
 
@@ -634,15 +601,6 @@ const styles = StyleSheet.create({
   routeWrap: { marginTop: 14 },
   trackAction: { minHeight: 38, paddingHorizontal: 11, borderRadius: 12, backgroundColor: '#EAF3FC' },
   trackActionContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mapLink: {
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(20,86,148,0.22)',
-    backgroundColor: 'rgba(20,86,148,0.07)',
-  },
-  mapLinkContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   metaChip: {
     flexDirection: 'row',
