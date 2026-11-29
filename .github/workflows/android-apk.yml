@@ -112,8 +112,8 @@ jobs:
           test -s "$SOURCE_APK"
           cp "$SOURCE_APK" "$APK"
           unzip -tq "$APK"
-          ABIS="$(unzip -Z1 "$APK" | sed -n 's#^lib/\\([^/]*\\)/.*#\\1#p' | sort -u)"
-          printf 'Packaged ABIs:\\n%s\\n' "$ABIS"
+          ABIS="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" { print $2 }' | sort -u)"
+          printf 'Packaged ABIs: %s\\n' "$ABIS"
           for ABI in armeabi-v7a arm64-v8a x86 x86_64; do
             if ! grep -Fxq "$ABI" <<<"$ABIS"; then
               echo "Required Android ABI is missing: $ABI" >&2
